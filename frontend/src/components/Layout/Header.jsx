@@ -9,7 +9,6 @@ import {
   Toolbar,
   Typography,
 } from "@mui/material";
-import MenuIcon from "@mui/icons-material/Menu";
 import AccountCircle from "@mui/icons-material/AccountCircle";
 import BuildIcon from "@mui/icons-material/Build";
 import { Link } from "react-router-dom";
@@ -54,17 +53,17 @@ export default function Header() {
   return (
     <AppBar position="static" component="header">
       <Toolbar sx={{ gap: 1 }}>
-        <IconButton
-          color="inherit"
-          aria-label="Abrir menú principal"
-          aria-controls={anchorPrincipal ? "menu-principal" : undefined}
-          aria-expanded={Boolean(anchorPrincipal)}
-          aria-haspopup="true"
-          onClick={(event) => setAnchorPrincipal(event.currentTarget)}
-          sx={{ display: { xs: "inline-flex", md: "none" } }}
-        >
-          <MenuIcon />
-        </IconButton>
+        <Box
+          component="img"
+          src={`${import.meta.env.BASE_URL}logo-taller.png`}
+          alt=""
+          sx={{
+            width: { xs: 36, sm: 44 },
+            height: { xs: 36, sm: 44 },
+            objectFit: "contain",
+            flexShrink: 0,
+          }}
+        />
 
         <Box
           component={Link}

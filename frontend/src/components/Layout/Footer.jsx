@@ -23,6 +23,10 @@ export function Footer() {
         <Typography align="center" variant="body2" sx={{ mt: 1 }}>
           {new Date().getFullYear()}
         </Typography>
+
+        <Typography align="center" variant="body2" sx={{ mt: 1 }}>
+          Creado por: Fernando Enrique Castillo Ortiz
+        </Typography>
       </Container>
     </Box>
   )
