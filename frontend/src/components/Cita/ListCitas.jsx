@@ -13,6 +13,8 @@ import {
   TableHead,
   TableRow,
   Typography,
+  TextField,
+  MenuItem,
 } from "@mui/material";
 import CitaService from "../../services/CitaService";
 
@@ -30,9 +32,11 @@ function mostrarFechaHora(fecha) {
 }
 
 export function ListCitas() {
+  const [fechaFiltro, setFechaFiltro] = useState("");
   const [citas, setCitas] = useState([]);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [clienteFiltro, setClienteFiltro] = useState("");
 
   useEffect(() => {
     const controlador = new AbortController();
@@ -72,13 +76,56 @@ export function ListCitas() {
     return <Alert severity="error">{error}</Alert>;
   }
 
+  const clientes = [...new Set(citas.map((cita) => cita.cliente))].sort(
+    (a, b) => a.localeCompare(b, "es-CR"),
+  );
+
+  const citasFiltradas = citas.filter((cita) => {
+    const coincideFecha =
+      !fechaFiltro || cita.inicio.slice(0, 10) === fechaFiltro;
+    const coincideCliente = !clienteFiltro || cita.cliente === clienteFiltro;
+
+    return coincideFecha && coincideCliente;
+  });
+
   return (
     <Box sx={{ py: 3 }}>
       <Typography variant="h4" component="h1" sx={{ mb: 3 }}>
         Historial de reservas
       </Typography>
 
-      {citas.length === 0 ? (
+      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
+        <Button component={Link} to="/cita/crear" variant="contained">
+          Registrar reserva
+        </Button>
+      </Box>
+
+      <TextField
+        label="Filtrar por fecha"
+        type="date"
+        value={fechaFiltro}
+        onChange={(evento) => setFechaFiltro(evento.target.value)}
+        slotProps={{ inputLabel: { shrink: true } }}
+        sx={{ mb: 2 }}
+      />
+
+      <TextField
+        select
+        label="Filtrar por cliente"
+        value={clienteFiltro}
+        onChange={(evento) => setClienteFiltro(evento.target.value)}
+        slotProps={{ inputLabel: { shrink: true } }}
+        sx={{ mb: 2, ml: { sm: 2 }, minWidth: 220 }}
+      >
+        <MenuItem value="">Todos los clientes</MenuItem>
+        {clientes.map((cliente) => (
+          <MenuItem key={cliente} value={cliente}>
+            {cliente}
+          </MenuItem>
+        ))}
+      </TextField>
+
+      {citasFiltradas.length === 0 ? (
         <Alert severity="info">
           No hay citas registradas para la sucursal.
         </Alert>
@@ -104,7 +151,7 @@ export function ListCitas() {
             </TableHead>
 
             <TableBody>
-              {citas.map((cita) => (
+              {citasFiltradas.map((cita) => (
                 <TableRow key={cita.id} hover>
                   <TableCell
                     component="th"

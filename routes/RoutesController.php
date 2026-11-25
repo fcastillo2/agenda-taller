@@ -171,6 +171,15 @@ class RoutesController
             return;
         }
 
+        if (
+            $esCita &&
+            count($segmentos) === 1 &&
+            $_SERVER['REQUEST_METHOD'] === 'POST'
+        ) {
+            (new CitaController())->registrarReserva();
+            return;
+        }
+
         if (!$esProducto && !$esFactura && !$esCita) {
             Response::json(
                 ['mensaje' => 'Ruta no encontrada.'],
@@ -219,6 +228,16 @@ class RoutesController
 
         if ($esCita) {
             $controlador = new CitaController();
+
+            if (($segmentos[1] ?? null) === 'contexto') {
+                $controlador->contextoReserva();
+                return;
+            }
+
+            if (($segmentos[1] ?? null) === 'disponibilidad') {
+                $controlador->disponibilidad();
+                return;
+            }
 
             if (count($segmentos) === 1) {
                 $controlador->listar();

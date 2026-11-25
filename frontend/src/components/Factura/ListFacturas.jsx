@@ -12,6 +12,8 @@ import {
   TableHead,
   TableRow,
   Typography,
+  TextField,
+  MenuItem,
 } from "@mui/material";
 import FacturaService from "../../services/FacturaService";
 
@@ -37,6 +39,8 @@ export function ListFacturas() {
   const [facturas, setFacturas] = useState([]);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [fechaFiltro, setFechaFiltro] = useState("");
+  const [clienteFiltro, setClienteFiltro] = useState("");
 
   useEffect(() => {
     const controlador = new AbortController();
@@ -76,13 +80,51 @@ export function ListFacturas() {
     return <Alert severity="error">{error}</Alert>;
   }
 
+  const clientes = [
+    ...new Set(facturas.map((factura) => factura.cliente)),
+  ].sort((a, b) => a.localeCompare(b, "es-CR"));
+
+  const facturasFiltradas = facturas.filter((factura) => {
+    const coincideFecha =
+      !fechaFiltro || factura.fecha.slice(0, 10) === fechaFiltro;
+
+    const coincideCliente = !clienteFiltro || factura.cliente === clienteFiltro;
+
+    return coincideFecha && coincideCliente;
+  });
+
   return (
     <Box sx={{ py: 3 }}>
       <Typography variant="h4" component="h1" sx={{ mb: 3 }}>
         Historial de proformas
       </Typography>
 
-      {facturas.length === 0 ? (
+      <TextField
+        label="Filtrar por fecha"
+        type="date"
+        value={fechaFiltro}
+        onChange={(evento) => setFechaFiltro(evento.target.value)}
+        slotProps={{ inputLabel: { shrink: true } }}
+        sx={{ mb: 2 }}
+      />
+
+      <TextField
+        select
+        label="Filtrar por cliente"
+        value={clienteFiltro}
+        onChange={(evento) => setClienteFiltro(evento.target.value)}
+        slotProps={{ inputLabel: { shrink: true } }}
+        sx={{ mb: 2, ml: { sm: 2 }, minWidth: 220 }}
+      >
+        <MenuItem value="">Todos los clientes</MenuItem>
+        {clientes.map((cliente) => (
+          <MenuItem key={cliente} value={cliente}>
+            {cliente}
+          </MenuItem>
+        ))}
+      </TextField>
+
+      {facturasFiltradas.length === 0 ? (
         <Alert severity="info">
           No hay proformas registradas para la sucursal.
         </Alert>
@@ -103,12 +145,13 @@ export function ListFacturas() {
                 <TableCell>Fecha</TableCell>
                 <TableCell>Cliente</TableCell>
                 <TableCell align="right">Total</TableCell>
+                <TableCell>Estado</TableCell>
                 <TableCell align="right">Acciones</TableCell>
               </TableRow>
             </TableHead>
 
             <TableBody>
-              {facturas.map((factura) => (
+              {facturasFiltradas.map((factura) => (
                 <TableRow key={factura.id} hover>
                   <TableCell component="th" scope="row">
                     <Button
@@ -130,6 +173,7 @@ export function ListFacturas() {
                   <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                     {formatoPrecio.format(Number(factura.total))}
                   </TableCell>
+                  <TableCell>{factura.estado}</TableCell>
                   <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                     <Button
                       component={Link}

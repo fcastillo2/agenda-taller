@@ -17,7 +17,8 @@ class FacturaModel
                 f.numero,
                 f.fecha,
                 cliente.nombre AS cliente,
-                f.total
+                f.total,
+                e.nombre AS estado
             FROM factura AS f
 
             INNER JOIN usuario AS cliente
@@ -28,6 +29,9 @@ class FacturaModel
 
             INNER JOIN rol AS r
                 ON r.id = encargado.rol_id
+
+            INNER JOIN estado_factura AS e
+                ON e.id = f.estado_id
 
             WHERE encargado.id = ?
               AND r.nombre = 'Encargado'

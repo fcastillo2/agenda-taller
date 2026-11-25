@@ -30,6 +30,7 @@ import { DetailSucursal } from "./components/Sucursal/DetailSucursal";
 import { FormSucursal } from "./components/Sucursal/FormSucursal";
 import { AgendaSucursal } from "./components/Agenda/AgendaSucursal";
 import { FormAgenda } from "./components/Agenda/FormAgenda";
+import { FormCita } from "./components/Cita/FormCita";
 
 const rutas = createBrowserRouter([
   {
@@ -131,6 +132,8 @@ const rutas = createBrowserRouter([
         path: "/cita/:id",
         element: <DetailCita />,
       },
+
+      { path: "/cita/crear", element: <FormCita /> },
 
       {
         path: "/agenda",

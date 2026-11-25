@@ -15,6 +15,7 @@ import {
   TableRow,
   TextField,
   Typography,
+  Divider,
 } from "@mui/material";
 import PropTypes from "prop-types";
 import AgendaService from "../../services/AgendaService";
@@ -155,10 +156,26 @@ export function AgendaSucursal() {
               Horas de apertura — {data.sucursal.nombre}
             </Typography>
 
+            <Divider sx={{ mb: 2, borderColor: "primary.main" }} />
+
             <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
               {data.semanas?.map((semana, indice) => (
                 <Paper key={semana[0].fecha} sx={{ flex: 1, p: 2 }}>
-                  <Typography component="h3" variant="subtitle1" sx={{ mb: 1 }}>
+                  <Typography
+                    component="h3"
+                    variant="subtitle1"
+                    sx={{
+                      bgcolor: indice === 0 ? "primary.main" : "secondary.main",
+                      color:
+                        indice === 0
+                          ? "primary.contrastText"
+                          : "secondary.contrastText",
+                      fontWeight: "bold",
+                      px: 2,
+                      py: 1,
+                      mb: 1,
+                    }}
+                  >
                     {indice === 0 ? "Semana actual" : "Semana siguiente"}
                   </Typography>
 

@@ -93,7 +93,7 @@ class AgendaController
             $errores['fecha'] = 'La fecha no puede ser anterior a hoy.';
         }
 
-        $patronHora = '/\A(?:[01]\d|2[0-3]):[0-5]\d\z/';
+        $patronHora = '/\A(?:[01]\d|2[0-3]):(?:00|30)\z/';
 
         if (!is_string($inicio) || !preg_match($patronHora, $inicio)) {
             $errores['hora_inicio'] = 'Selecciona una hora inicial válida.';
