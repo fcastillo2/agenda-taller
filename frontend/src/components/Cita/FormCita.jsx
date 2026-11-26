@@ -6,6 +6,7 @@ import {
   TextField,
   MenuItem,
   Button,
+  Chip,
 } from "@mui/material";
 import { useEffect, useState } from "react";
 import CitaService from "../../services/CitaService";
@@ -33,6 +34,7 @@ export function FormCita() {
     material_pieza: "",
     uso_pieza: "",
   });
+  const [estadoInicial, setEstadoInicial] = useState(null);
 
   const [guardando, setGuardando] = useState(false);
   const [registro, setRegistro] = useState(null);
@@ -48,6 +50,7 @@ export function FormCita() {
         setContexto(data.contexto);
         setClientes(data.clientes);
         setServicios(data.servicios);
+        setEstadoInicial(data.estado_inicial);
       })
       .catch((fallo) => {
         if (signal.aborted) return;
@@ -179,6 +182,16 @@ export function FormCita() {
           <Typography>
             <strong>Sucursal:</strong> {contexto.sucursal_nombre}
           </Typography>
+          {estadoInicial && (
+            <Typography component="div">
+              <strong>Estado inicial:</strong>{" "}
+              <Chip
+                label={estadoInicial.nombre}
+                size="small"
+                sx={{ bgcolor: estadoInicial.color, color: "#1F2937" }}
+              />
+            </Typography>
+          )}
 
           <TextField
             select

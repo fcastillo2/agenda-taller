@@ -188,6 +188,25 @@ class RoutesController
 
             return;
         }
+
+        if (
+            $esFactura &&
+            count($segmentos) === 2 &&
+            $_SERVER['REQUEST_METHOD'] === 'PUT'
+        ) {
+            (new FacturaController())->completar($segmentos[1]);
+            return;
+        }
+
+        if (
+            $esFactura &&
+            count($segmentos) === 1 &&
+            $_SERVER['REQUEST_METHOD'] === 'POST'
+        ) {
+            (new FacturaController())->registrarFactura();
+            return;
+        }
+
         if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
             header('Allow: GET');
 
@@ -218,6 +237,11 @@ class RoutesController
 
         if ($esFactura) {
             $controlador = new FacturaController();
+
+            if (($segmentos[1] ?? null) === 'contexto') {
+                $controlador->contextoRegistro();
+                return;
+            }
 
             if (count($segmentos) === 1) {
                 $controlador->listar();

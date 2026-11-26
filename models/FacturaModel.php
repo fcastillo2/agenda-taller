@@ -62,6 +62,7 @@ class FacturaModel
 
             cliente.identificacion AS cliente_identificacion,
             cliente.nombre AS cliente_nombre,
+            cliente.correo AS cliente_correo,
 
             s.nombre AS sucursal_nombre,
             s.telefono AS sucursal_telefono,
@@ -146,5 +147,171 @@ class FacturaModel
         );
 
         return $factura;
+    }
+
+    public function completarProforma(
+        int $facturaId,
+        int $encargadoId,
+        array $lineas
+    ): void {
+        $this->enlace->enTransaccion(function () use (
+            $facturaId,
+            $encargadoId,
+            $lineas
+        ): void {
+            $filas = $this->enlace->executeSQL(
+                "SELECT f.id, e.nombre AS estado
+             FROM factura AS f
+             INNER JOIN estado_factura AS e ON e.id = f.estado_id
+             INNER JOIN usuario AS u ON u.sucursal_id = f.sucursal_id
+             INNER JOIN rol AS r ON r.id = u.rol_id
+             WHERE f.id = ? AND u.id = ? AND r.nombre = 'Encargado'
+             FOR UPDATE",
+                [$facturaId, $encargadoId],
+                'ii'
+            );
+
+            if ($filas === []) {
+                throw new OutOfBoundsException('No se encontró la proforma en tu sucursal.');
+            }
+
+            if ($filas[0]['estado'] !== 'Proforma') {
+                throw new DomainException('Solo se puede completar una factura en estado Proforma.');
+            }
+
+            $this->guardarLineasYCompletar($facturaId, $lineas);
+        });
+    }
+
+    private function guardarLineasYCompletar(int $facturaId, array $lineas): void
+    {
+        $configuraciones = [
+            'Producto' => ['factura_producto', 'producto_id', 'producto', '13.00'],
+            'Servicio' => ['factura_servicio', 'servicio_id', 'servicio', '4.00'],
+        ];
+        $anteriores = [];
+
+        foreach ($configuraciones as $tipo => [$tabla, $columna]) {
+            $detalles = $this->enlace->executeSQL(
+                "SELECT $columna AS elemento_id, descripcion,
+                        precio_unitario, porcentaje_impuesto
+                 FROM $tabla WHERE factura_id = ?",
+                [$facturaId],
+                'i'
+            );
+
+            foreach ($detalles as $detalle) {
+                $anteriores[$tipo][$detalle['elemento_id']] = $detalle;
+            }
+
+            $this->enlace->executeWrite(
+                "DELETE FROM $tabla WHERE factura_id = ?",
+                [$facturaId],
+                'i'
+            );
+        }
+
+        foreach ($lineas as $linea) {
+            $tipo = $linea['tipo'];
+            $id = $linea['elemento_id'];
+            $cantidad = $linea['cantidad'];
+            [$tabla, $columna, $catalogo, $tasa] = $configuraciones[$tipo];
+
+            $detalle = $anteriores[$tipo][$id] ?? null;
+
+            if ($detalle === null) {
+                $detalle = $this->enlace->executeSQL(
+                    "SELECT nombre AS descripcion, precio AS precio_unitario
+                     FROM $catalogo WHERE id = ?",
+                    [$id],
+                    'i'
+                )[0] ?? null;
+
+                if ($detalle === null) {
+                    throw new DomainException('Un producto o servicio ya no existe.');
+                }
+            }
+
+            $this->enlace->executeWrite(
+                "INSERT INTO $tabla (
+                    factura_id, $columna, descripcion, cantidad,
+                    precio_unitario, porcentaje_impuesto
+                 ) VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    $facturaId,
+                    $id,
+                    $detalle['descripcion'],
+                    $cantidad,
+                    $detalle['precio_unitario'],
+                    $detalle['porcentaje_impuesto'] ?? $tasa,
+                ],
+                'iisiss'
+            );
+        }
+
+        $resultado = $this->enlace->executeWrite(
+            "UPDATE factura AS f
+             INNER JOIN estado_factura AS e ON e.nombre = 'Completada'
+             CROSS JOIN (
+                 SELECT SUM(subtotal) AS subtotal, SUM(impuesto) AS impuesto,
+                        SUM(total) AS total
+                 FROM (
+                     SELECT subtotal, impuesto, total
+                     FROM factura_producto WHERE factura_id = ?
+                     UNION ALL
+                     SELECT subtotal, impuesto, total
+                     FROM factura_servicio WHERE factura_id = ?
+                 ) AS detalles
+             ) AS montos
+             SET f.subtotal = montos.subtotal,
+                 f.impuesto = montos.impuesto,
+                 f.total = montos.total,
+                 f.estado_id = e.id,
+                 f.fecha_completada = CURRENT_TIMESTAMP
+             WHERE f.id = ?",
+            [$facturaId, $facturaId, $facturaId],
+            'iii'
+        );
+
+        if ($resultado['filas_afectadas'] !== 1) {
+            throw new RuntimeException('No se pudo completar la factura.');
+        }
+    }
+
+    public function crearFacturaDirecta(
+        int $clienteId,
+        int $sucursalId,
+        int $encargadoId,
+        array $lineas
+    ): int {
+        return $this->enlace->enTransaccion(function () use (
+            $clienteId,
+            $sucursalId,
+            $encargadoId,
+            $lineas
+        ): int {
+            $numero = 'FAC-' . bin2hex(random_bytes(12));
+
+            $resultado = $this->enlace->executeWrite(
+                "INSERT INTO factura (
+                numero, cliente_id, sucursal_id, registrado_por_id,
+                cita_id, estado_id
+            )
+            SELECT ?, ?, ?, ?, NULL, id
+            FROM estado_factura
+            WHERE nombre = 'Proforma'",
+                [$numero, $clienteId, $sucursalId, $encargadoId],
+                'siii'
+            );
+
+            if ($resultado['filas_afectadas'] !== 1) {
+                throw new RuntimeException('No se pudo crear la factura.');
+            }
+
+            $facturaId = (int) $resultado['id_insertado'];
+            $this->guardarLineasYCompletar($facturaId, $lineas);
+
+            return $facturaId;
+        });
     }
 }

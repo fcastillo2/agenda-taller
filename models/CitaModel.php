@@ -336,4 +336,13 @@ class CitaModel
             return ['cita_id' => $citaId, 'proforma_id' => $proformaId];
         });
     }
+
+    public function obtenerEstadoInicialReserva(): ?array
+    {
+        $filas = $this->enlace->executeSQL(
+            "SELECT nombre, color FROM estado_cita WHERE nombre = 'Pendiente'"
+        );
+
+        return $filas[0] ?? null;
+    }
 }

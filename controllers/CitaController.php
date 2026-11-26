@@ -34,6 +34,7 @@ class CitaController
             'contexto' => $contexto,
             'clientes' => $modelo->listarClientesReserva(),
             'servicios' => $modelo->listarServiciosReserva(),
+            'estado_inicial' => $modelo->obtenerEstadoInicialReserva(),
         ]);
     }
 

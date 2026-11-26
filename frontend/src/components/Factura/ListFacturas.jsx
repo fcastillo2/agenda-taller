@@ -99,6 +99,12 @@ export function ListFacturas() {
         Historial de proformas
       </Typography>
 
+      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
+        <Button component={Link} to="/factura/crear" variant="contained">
+          Registrar factura
+        </Button>
+      </Box>
+
       <TextField
         label="Filtrar por fecha"
         type="date"
@@ -162,6 +168,18 @@ export function ListFacturas() {
                     >
                       {factura.numero}
                     </Button>
+
+                    {factura.estado === "Proforma" && (
+                      <Button
+                        component={Link}
+                        to={`/factura/${factura.id}/facturar`}
+                        variant="outlined"
+                        size="small"
+                        sx={{ ml: 1 }}
+                      >
+                        Facturar
+                      </Button>
+                    )}
                   </TableCell>
 
                   <TableCell sx={{ whiteSpace: "nowrap" }}>
@@ -173,7 +191,11 @@ export function ListFacturas() {
                   <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                     {formatoPrecio.format(Number(factura.total))}
                   </TableCell>
-                  <TableCell>{factura.estado}</TableCell>
+                  <TableCell>
+                    {factura.estado === "Completada"
+                      ? "Facturado"
+                      : factura.estado}
+                  </TableCell>
                   <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                     <Button
                       component={Link}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useLocation } from "react-router-dom";
 import {
   Alert,
   Box,
@@ -47,6 +47,9 @@ export function DetailFactura() {
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
 
+  const { state } = useLocation();
+  const avisoGuardado = state?.avisoGuardado;
+
   useEffect(() => {
     const controlador = new AbortController();
 
@@ -84,6 +87,12 @@ export function DetailFactura() {
           Volver al historial
         </Button>
       </Box>
+
+      {avisoGuardado && (
+        <Alert severity="success" sx={{ mb: 2 }}>
+          {avisoGuardado}
+        </Alert>
+      )}
 
       {!loaded ? (
         <Typography role="status">Cargando factura...</Typography>
@@ -123,7 +132,7 @@ export function DetailFactura() {
 
             <Box>
               <Typography variant="h5" component="h1">
-                Proforma
+                {factura.estado === "Proforma" ? "Proforma" : "Factura"}
               </Typography>
               <Typography variant="body2">
                 <strong>Número:</strong> {factura.numero}
@@ -132,7 +141,8 @@ export function DetailFactura() {
                 <strong>Fecha:</strong> {mostrarFecha(factura.fecha)}
               </Typography>
               <Typography variant="body2">
-                <strong>Estado:</strong> {factura.estado}
+                <strong>Estado:</strong>{" "}
+                {factura.estado === "Completada" ? "Facturado" : factura.estado}
               </Typography>
               {factura.fecha_completada && (
                 <Typography variant="body2">

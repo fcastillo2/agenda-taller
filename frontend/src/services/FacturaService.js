@@ -1,18 +1,27 @@
-import axios from 'axios'
+import axios from "axios";
 
-const BASE_URL = '/api/factura'
+const BASE_URL = "/api/factura";
 
 class FacturaService {
   getFacturas(signal) {
-    return axios.get(BASE_URL, { signal })
+    return axios.get(BASE_URL, { signal });
   }
 
   getFacturaById(id, signal) {
-    return axios.get(
-      `${BASE_URL}/${encodeURIComponent(id)}`,
-      { signal }
-    )
+    return axios.get(`${BASE_URL}/${encodeURIComponent(id)}`, { signal });
+  }
+
+  completarFactura(id, lineas) {
+    return axios.put(`${BASE_URL}/${encodeURIComponent(id)}`, { lineas });
+  }
+
+  getContextoRegistro(signal) {
+    return axios.get(`${BASE_URL}/contexto`, { signal });
+  }
+
+  registrarFactura(clienteId, lineas) {
+    return axios.post(BASE_URL, { cliente_id: clienteId, lineas });
   }
 }
 
-export default new FacturaService()
+export default new FacturaService();
