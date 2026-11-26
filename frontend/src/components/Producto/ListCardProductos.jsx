@@ -1,4 +1,5 @@
 import PropTypes from "prop-types";
+import { useContext } from "react";
 import Grid from "@mui/material/Grid2";
 import { Link } from "react-router-dom";
 import {
@@ -10,6 +11,7 @@ import {
   CardMedia,
   Typography,
 } from "@mui/material";
+import { SesionContext } from "../../context/SesionContext";
 
 const formatoPrecio = new Intl.NumberFormat("es-CR", {
   style: "currency",
@@ -19,17 +21,23 @@ const formatoPrecio = new Intl.NumberFormat("es-CR", {
 });
 
 export function ListCardProductos({ data }) {
+  
+const { usuarioSesion } = useContext(SesionContext);
+const puedeEditarCatalogo = usuarioSesion?.rol === "Administrador";
+
   return (
     <Box sx={{ p: 3 }}>
       <Typography variant="h4" component="h1" sx={{ mb: 3 }}>
         Productos del Taller Castillo
       </Typography>
 
+      {puedeEditarCatalogo && (
       <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
         <Button component={Link} to="/producto/crear" variant="contained">
           Crear producto
         </Button>
       </Box>
+      )}
 
       <Grid container spacing={3}>
         {data.map((producto) => (

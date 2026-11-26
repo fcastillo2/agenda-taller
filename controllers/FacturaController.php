@@ -2,15 +2,11 @@
 
 class FacturaController
 {
-    private int $encargadoId = 10;
+    public function __construct(private int $encargadoId) {}
 
-    public function listar(): void
+    public function listar(int $sucursalId): void
     {
-        $modelo = new FacturaModel();
-
-        $facturas = $modelo->listarPorEncargado(
-            $this->encargadoId
-        );
+        $facturas = (new FacturaModel())->listarPorSucursal($sucursalId);
 
         Response::json([
             'cantidad' => count($facturas),
@@ -18,7 +14,7 @@ class FacturaController
         ]);
     }
 
-    public function detalle(string $identificador): void
+    public function detalle(string $identificador, int $sucursalId): void
     {
         $id = filter_var(
             $identificador,
@@ -45,7 +41,7 @@ class FacturaController
 
         $factura = $modelo->obtenerPorId(
             $id,
-            $this->encargadoId
+            $sucursalId
         );
 
         if ($factura === null) {
@@ -152,23 +148,27 @@ class FacturaController
         ]);
     }
 
-    public function contextoRegistro(): void
+    public function contextoRegistro(array $usuario, int $sucursalId): void
     {
-        $modelo = new CitaModel();
-        $contexto = $modelo->obtenerContextoEncargado($this->encargadoId);
+        $sucursal = (new SucursalModel())->obtenerPorId($sucursalId);
 
-        if ($contexto === null) {
-            Response::json(['mensaje' => 'El encargado no tiene una sucursal asignada.'], 404);
+        if ($sucursal === null) {
+            Response::json(['mensaje' => 'La sucursal no existe.'], 404);
             return;
         }
 
         Response::json([
-            'contexto' => $contexto,
-            'clientes' => $modelo->listarClientesReserva(),
+            'contexto' => [
+                'encargado_id' => (int) $usuario['id'],
+                'encargado_nombre' => $usuario['nombre'],
+                'sucursal_id' => $sucursalId,
+                'sucursal_nombre' => $sucursal['nombre'],
+            ],
+            'clientes' => (new CitaModel())->listarClientesReserva(),
         ]);
     }
 
-    public function registrarFactura(): void
+    public function registrarFactura(int $sucursalId): void
     {
         $datos = json_decode(file_get_contents('php://input'));
 
@@ -190,18 +190,11 @@ class FacturaController
             return;
         }
 
-        $contexto = $citas->obtenerContextoEncargado($this->encargadoId);
-
-        if ($contexto === null) {
-            Response::json(['mensaje' => 'El encargado no tiene una sucursal asignada.'], 404);
-            return;
-        }
-
         try {
             $lineas = $this->validarLineasFactura($datos->lineas ?? null);
             $facturaId = (new FacturaModel())->crearFacturaDirecta(
                 $clienteId,
-                (int) $contexto['sucursal_id'],
+                $sucursalId,
                 $this->encargadoId,
                 $lineas
             );

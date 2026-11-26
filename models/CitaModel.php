@@ -51,6 +51,9 @@ class CitaModel
         );
     }
 
+
+
+
     public function obtenerPorId(
         int $citaId,
         int $encargadoId

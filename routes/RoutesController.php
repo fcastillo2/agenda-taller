@@ -2,6 +2,47 @@
 
 class RoutesController
 {
+    private function resolverSucursalGestion(array $usuario, mixed $sucursalSolicitada): int
+    {
+        if ($usuario['rol'] === 'Encargado') {
+            $sucursalPropia = (int) ($usuario['sucursal_id'] ?? 0);
+
+            if ($sucursalPropia <= 0) {
+                throw new DomainException('No tienes una sucursal asignada.');
+            }
+
+            if (
+                $sucursalSolicitada !== null &&
+                (!is_scalar($sucursalSolicitada) ||
+                    (string) $sucursalSolicitada !== (string) $sucursalPropia)
+            ) {
+                throw new DomainException('Solo puedes gestionar tu propia sucursal.');
+            }
+
+            return $sucursalPropia;
+        }
+
+        if ($usuario['rol'] !== 'Administrador') {
+            throw new DomainException('Tu rol no permite gestionar sucursales.');
+        }
+
+        $sucursalId = filter_var(
+            $sucursalSolicitada,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+
+        if ($sucursalId === false) {
+            throw new InvalidArgumentException('Selecciona una sucursal válida.');
+        }
+
+        if ((new SucursalModel())->obtenerPorId($sucursalId) === null) {
+            throw new OutOfBoundsException('La sucursal seleccionada no existe.');
+        }
+
+        return $sucursalId;
+    }
+
     public function ejecutar(): void
     {
         $url = $_GET['url'] ?? '';
@@ -21,8 +62,122 @@ class RoutesController
             ? []
             : explode('/', $ruta);
 
+        $recurso = $segmentos[0] ?? '';
+        $metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+        if (
+            in_array($recurso, ['producto', 'servicio'], true) &&
+            in_array($metodo, ['POST', 'PUT', 'PATCH', 'DELETE'], true)
+        ) {
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para realizar esta acción.'], 401);
+                return;
+            }
+
+            if ($usuario['rol'] !== 'Administrador') {
+                Response::json(['mensaje' => 'Solo un administrador puede modificar el catálogo.'], 403);
+                return;
+            }
+        }
+
+
+        if (
+            count($segmentos) === 1 &&
+            $segmentos[0] === 'login' &&
+            $_SERVER['REQUEST_METHOD'] === 'POST'
+        ) {
+            (new AuthController())->login();
+            return;
+        }
+
+
+        if (
+            count($segmentos) === 1 &&
+            $segmentos[0] === 'sesion' &&
+            $_SERVER['REQUEST_METHOD'] === 'GET'
+        ) {
+            (new AuthController())->sesion();
+            return;
+        }
+
+        if (
+            count($segmentos) === 1 &&
+            $segmentos[0] === 'logout' &&
+            $_SERVER['REQUEST_METHOD'] === 'POST'
+        ) {
+            (new AuthController())->logout();
+            return;
+        }
+
         if (($segmentos[0] ?? null) === 'agenda') {
             $cantidad = count($segmentos);
+
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para acceder a la agenda.'], 401);
+                return;
+            }
+
+            $rol = $usuario['rol'];
+
+            if (!in_array($rol, ['Encargado', 'Administrador'], true)) {
+                Response::json(['mensaje' => 'Tu rol no tiene acceso a la agenda.'], 403);
+                return;
+            }
+
+            if ($cantidad === 2 && $segmentos[1] === 'sucursales') {
+                if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+                    header('Allow: GET');
+                    Response::json(['mensaje' => 'Método no permitido.'], 405);
+                    return;
+                }
+
+                $modelo = new SucursalModel();
+
+                if ($rol === 'Administrador') {
+                    $sedes = $modelo->listar();
+                } else {
+                    $sede = $modelo->obtenerPorId((int) ($usuario['sucursal_id'] ?? 0));
+                    $sedes = $sede === null ? [] : [$sede];
+                }
+
+                Response::json([
+                    'sucursales' => array_map(
+                        static fn(array $sede): array => [
+                            'id' => $sede['id'],
+                            'nombre' => $sede['nombre'],
+                        ],
+                        $sedes
+                    ),
+                ]);
+                return;
+            }
+
+            $sucursalSolicitada = filter_var(
+                $segmentos[1] ?? null,
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+
+            if ($sucursalSolicitada === false) {
+                Response::json(['mensaje' => 'Indica una sucursal válida.'], 400);
+                return;
+            }
+
+            if (
+                $rol === 'Encargado' &&
+                $sucursalSolicitada !== (int) ($usuario['sucursal_id'] ?? 0)
+            ) {
+                Response::json([
+                    'mensaje' => 'Solo puedes acceder a la agenda de tu sucursal.',
+                ], 403);
+                return;
+            }
+
+
 
             if (
                 $cantidad === 3 &&
@@ -34,7 +189,11 @@ class RoutesController
                     return;
                 }
 
-                (new AgendaController())->crear($segmentos[1], $segmentos[2]);
+                (new AgendaController())->crear(
+                    $segmentos[1],
+                    $segmentos[2],
+                    (int) $usuario['id']
+                );
                 return;
             }
 
@@ -108,6 +267,99 @@ class RoutesController
             count($segmentos) <= 2 &&
             $segmentos[0] === 'cita';
 
+        $controladorCita = null;
+
+        if ($esCita) {
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para acceder a citas.'], 401);
+                return;
+            }
+
+            if ($usuario['rol'] !== 'Encargado' || empty($usuario['sucursal_id'])) {
+                Response::json([
+                    'mensaje' => 'Solo un encargado con sucursal asignada puede acceder a citas.',
+                ], 403);
+                return;
+            }
+
+            $controladorCita = new CitaController((int) $usuario['id']);
+        }
+
+        $esRegistroFactura =
+            $esFactura &&
+            count($segmentos) === 1 &&
+            $_SERVER['REQUEST_METHOD'] === 'POST';
+
+        $esConsultaFactura =
+            $esFactura &&
+            $_SERVER['REQUEST_METHOD'] === 'GET';
+
+        if ($esRegistroFactura || $esConsultaFactura) {
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para acceder a facturas.'], 401);
+                return;
+            }
+
+            try {
+                $sucursalId = $this->resolverSucursalGestion(
+                    $usuario,
+                    $_GET['sucursal_id'] ?? null
+                );
+            } catch (InvalidArgumentException $error) {
+                Response::json(['mensaje' => $error->getMessage()], 400);
+                return;
+            } catch (DomainException $error) {
+                Response::json(['mensaje' => $error->getMessage()], 403);
+                return;
+            } catch (OutOfBoundsException $error) {
+                Response::json(['mensaje' => $error->getMessage()], 404);
+                return;
+            }
+
+            $controlador = new FacturaController((int) $usuario['id']);
+
+            if ($esRegistroFactura) {
+                $controlador->registrarFactura($sucursalId);
+                return;
+            }
+
+            if (($segmentos[1] ?? null) === 'contexto') {
+                $controlador->contextoRegistro($usuario, $sucursalId);
+                return;
+            }
+
+            if (count($segmentos) === 1) {
+                $controlador->listar($sucursalId);
+            } else {
+                $controlador->detalle($segmentos[1], $sucursalId);
+            }
+
+            return;
+        }
+
+        $controladorFactura = null;
+
+        if ($esFactura) {
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para acceder a facturas.'], 401);
+                return;
+            }
+
+            if ($usuario['rol'] !== 'Encargado' || empty($usuario['sucursal_id'])) {
+                Response::json(['mensaje' => 'Solo un encargado con sucursal asignada puede acceder a facturas.'], 403);
+                return;
+            }
+
+            $controladorFactura = new FacturaController((int) $usuario['id']);
+        }
+
+
         if ($esProducto) {
             $metodo = $_SERVER['REQUEST_METHOD'];
             $id = $segmentos[1] ?? null;
@@ -123,6 +375,20 @@ class RoutesController
                 $id !== 'categorias'
             ) {
                 (new ProductoController())->guardar($id);
+                return;
+            }
+        }
+
+        if (($segmentos[0] ?? null) === 'sucursal') {
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para acceder a sucursales.'], 401);
+                return;
+            }
+
+            if ($usuario['rol'] !== 'Administrador') {
+                Response::json(['mensaje' => 'Solo un administrador puede acceder a sucursales.'], 403);
                 return;
             }
         }
@@ -172,11 +438,11 @@ class RoutesController
         }
 
         if (
-            $esCita &&
+            $controladorCita !== null &&
             count($segmentos) === 1 &&
             $_SERVER['REQUEST_METHOD'] === 'POST'
         ) {
-            (new CitaController())->registrarReserva();
+            $controladorCita->registrarReserva();
             return;
         }
 
@@ -194,16 +460,7 @@ class RoutesController
             count($segmentos) === 2 &&
             $_SERVER['REQUEST_METHOD'] === 'PUT'
         ) {
-            (new FacturaController())->completar($segmentos[1]);
-            return;
-        }
-
-        if (
-            $esFactura &&
-            count($segmentos) === 1 &&
-            $_SERVER['REQUEST_METHOD'] === 'POST'
-        ) {
-            (new FacturaController())->registrarFactura();
+            $controladorFactura->completar($segmentos[1]);
             return;
         }
 
@@ -235,23 +492,10 @@ class RoutesController
             return;
         }
 
-        if ($esFactura) {
-            $controlador = new FacturaController();
-
-            if (($segmentos[1] ?? null) === 'contexto') {
-                $controlador->contextoRegistro();
-                return;
-            }
-
-            if (count($segmentos) === 1) {
-                $controlador->listar();
-            } else {
-                $controlador->detalle($segmentos[1]);
-            }
-        }
-
         if ($esCita) {
-            $controlador = new CitaController();
+            if ($controladorCita !== null) {
+                $controlador = $controladorCita;
+            }
 
             if (($segmentos[1] ?? null) === 'contexto') {
                 $controlador->contextoReserva();

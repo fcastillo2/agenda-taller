@@ -22,6 +22,10 @@ class AgendaService {
       datos,
     );
   }
+
+  getSucursales(signal) {
+    return axios.get(`${BASE_URL}/sucursales`, { signal });
+  }
 }
 
 export default new AgendaService();

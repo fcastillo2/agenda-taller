@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useContext } from "react";
 import {
   Alert,
   Box,
@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import ServicioService from "../../services/ServicioService";
 import { Link } from "react-router-dom";
+import { SesionContext } from "../../context/SesionContext";
 
 const formatoPrecio = new Intl.NumberFormat("es-CR", {
   style: "currency",
@@ -26,6 +27,9 @@ export function ListServicios() {
   const [servicios, setServicios] = useState([]);
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(true);
+
+  const { usuarioSesion } = useContext(SesionContext);
+  const puedeEditarCatalogo = usuarioSesion?.rol === "Administrador";
 
   useEffect(() => {
     const controlador = new AbortController();
@@ -71,11 +75,13 @@ export function ListServicios() {
         Servicios del Taller Castillo
       </Typography>
 
-      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 3 }}>
-        <Button component={Link} to="/servicio/crear" variant="contained">
-          Crear servicio
-        </Button>
-      </Box>
+      {puedeEditarCatalogo && (
+        <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 3 }}>
+          <Button component={Link} to="/servicio/crear" variant="contained">
+            Crear servicio
+          </Button>
+        </Box>
+      )}
 
       {servicios.length === 0 ? (
         <Alert severity="info">No hay servicios registrados.</Alert>

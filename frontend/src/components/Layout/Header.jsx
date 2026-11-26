@@ -13,6 +13,8 @@ import AccountCircle from "@mui/icons-material/AccountCircle";
 import BuildIcon from "@mui/icons-material/Build";
 import { Link } from "react-router-dom";
 import { UserContext } from "../../context/UserContext";
+import { SesionContext } from "../../context/SesionContext";
+import { cerrarSesion } from "../../services/AuthService";
 
 const navItems = [
   { name: "Inicio", link: "/", roles: null },
@@ -32,6 +34,11 @@ const userItems = [
 
 export default function Header() {
   const { decodeToken, autorize } = useContext(UserContext);
+  const { usuarioSesion, setUsuarioSesion, consultandoSesion } =
+    useContext(SesionContext);
+
+  const [cerrandoSesion, setCerrandoSesion] = useState(false);
+  const [errorSalida, setErrorSalida] = useState("");
 
   const [anchorPrincipal, setAnchorPrincipal] = useState(null);
   const [anchorUsuario, setAnchorUsuario] = useState(null);
@@ -40,15 +47,53 @@ export default function Header() {
   const tieneUsuario = Object.keys(userData).length > 0;
 
   // Aplicar el mismo criterio al menú de escritorio y al móvil.
-  const opcionesVisibles = navItems.filter(
-    (item) =>
-      item.roles === null ||
-      (tieneUsuario && autorize({ requiredRoles: item.roles })),
-  );
 
-  const opcionesUsuario = userItems.filter(
-    (item) => item.login === tieneUsuario,
-  );
+  const esAdministrador = usuarioSesion?.rol === "Administrador";
+  const puedeVerGestion =
+    usuarioSesion?.rol === "Encargado" && Boolean(usuarioSesion.sucursal_id);
+
+  const opcionesVisibles = navItems.filter((item) => {
+    if (item.link === "/cita" || item.link === "/factura") {
+      return puedeVerGestion;
+    }
+
+    if (item.link === "/agenda") {
+      return esAdministrador || puedeVerGestion;
+    }
+
+    if (item.link === "/sucursal") {
+      return esAdministrador;
+    }
+
+    return (
+      item.roles === null ||
+      (tieneUsuario && autorize({ requiredRoles: item.roles }))
+    );
+  });
+
+  const opcionesUsuario =
+    !consultandoSesion && !usuarioSesion
+      ? userItems.filter((item) => item.login === false)
+      : [];
+
+  async function salirDesdeMenu() {
+    if (cerrandoSesion) return;
+
+    setErrorSalida("");
+    setCerrandoSesion(true);
+
+    try {
+      await cerrarSesion();
+      setUsuarioSesion(null);
+      setAnchorUsuario(null);
+    } catch (fallo) {
+      setErrorSalida(
+        fallo.response?.data?.mensaje ?? "No se pudo cerrar la sesión.",
+      );
+    } finally {
+      setCerrandoSesion(false);
+    }
+  }
 
   return (
     <AppBar position="static" component="header">
@@ -144,6 +189,20 @@ export default function Header() {
           {tieneUsuario && userData.email && (
             <MenuItem disabled>{userData.email}</MenuItem>
           )}
+
+          {usuarioSesion && (
+            <MenuItem disabled>
+              {usuarioSesion.nombre} · {usuarioSesion.rol}
+            </MenuItem>
+          )}
+
+          {usuarioSesion && (
+            <MenuItem onClick={salirDesdeMenu} disabled={cerrandoSesion}>
+              {cerrandoSesion ? "Cerrando sesión…" : "Cerrar sesión"}
+            </MenuItem>
+          )}
+
+          {errorSalida && <MenuItem disabled>{errorSalida}</MenuItem>}
 
           {opcionesUsuario.map((item) => (
             <MenuItem

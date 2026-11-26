@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useContext } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Alert,
@@ -17,9 +17,10 @@ import {
   Typography,
   Divider,
 } from "@mui/material";
+import { SesionContext } from "../../context/SesionContext";
 import PropTypes from "prop-types";
 import AgendaService from "../../services/AgendaService";
-import SucursalService from "../../services/SucursalService";
+
 
 function formatearFecha(fecha) {
   const [anio, mes, dia] = fecha.split("-");
@@ -66,7 +67,7 @@ export function AgendaSucursal() {
     const controlador = new AbortController();
     const { signal } = controlador;
 
-    SucursalService.getSucursales(signal)
+    AgendaService.getSucursales(signal)
       .then(({ data }) => {
         if (!signal.aborted) setSedes(data.sucursales);
       })
@@ -109,6 +110,16 @@ export function AgendaSucursal() {
   const data = actual?.data;
   const registro = data && tipo ? data[tipo] : null;
   const rango = registro ? obtenerRango(registro, tipo) : null;
+  const { usuarioSesion } = useContext(SesionContext);
+
+  const sedesVisibles = (sedes ?? []).filter((sede) => {
+    if (usuarioSesion?.rol === "Administrador") return true;
+
+    return (
+      usuarioSesion?.rol === "Encargado" &&
+      String(sede.id) === String(usuarioSesion.sucursal_id)
+    );
+  });
 
   return (
     <Stack spacing={3} sx={{ p: 3 }}>
@@ -123,7 +134,7 @@ export function AgendaSucursal() {
           select
           label="Sucursal"
           value={
-            sedes.some((sede) => String(sede.id) === sucursalId)
+            sedesVisibles.some((sede) => String(sede.id) === sucursalId)
               ? sucursalId
               : ""
           }
@@ -133,7 +144,7 @@ export function AgendaSucursal() {
           <MenuItem value="" disabled>
             Selecciona una sucursal
           </MenuItem>
-          {sedes.map((sede) => (
+          {sedesVisibles.map((sede) => (
             <MenuItem key={sede.id} value={String(sede.id)}>
               {sede.nombre}
             </MenuItem>

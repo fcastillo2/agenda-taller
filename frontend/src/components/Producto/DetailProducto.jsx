@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useContext } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   Alert,
@@ -10,6 +10,7 @@ import {
   Typography,
 } from "@mui/material";
 import ProductoService from "../../services/ProductoService";
+import { SesionContext } from "../../context/SesionContext";
 
 const formatoPrecio = new Intl.NumberFormat("es-CR", {
   style: "currency",
@@ -55,6 +56,9 @@ export function DetailProducto() {
     return () => controlador.abort();
   }, [id]);
 
+  const { usuarioSesion } = useContext(SesionContext);
+  const puedeEditarCatalogo = usuarioSesion?.rol === "Administrador";
+
   return (
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
@@ -62,7 +66,7 @@ export function DetailProducto() {
           Volver al historial
         </Button>
 
-        {producto && (
+        {producto && puedeEditarCatalogo && (
           <Button
             component={Link}
             to={`/producto/${producto.id}/editar`}

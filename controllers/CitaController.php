@@ -2,9 +2,7 @@
 
 class CitaController
 {
-    //Variable para simular el id del encargado de la sucursal, en un escenario real este valor vendría de la sesión del usuario logueado.
-    //10 - Alajuela, 11 - San Jose, 12 - Heredia
-    private int $encargadoId = 10;
+    public function __construct(private int $encargadoId) {}
 
     public function listar(): void
     {

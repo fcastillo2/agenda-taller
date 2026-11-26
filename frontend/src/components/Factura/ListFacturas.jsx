@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState, useContext } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Box,
@@ -16,6 +16,8 @@ import {
   MenuItem,
 } from "@mui/material";
 import FacturaService from "../../services/FacturaService";
+import { SesionContext } from "../../context/SesionContext";
+import axios from "axios";
 
 const formatoPrecio = new Intl.NumberFormat("es-CR", {
   style: "currency",
@@ -41,11 +43,37 @@ export function ListFacturas() {
   const [loaded, setLoaded] = useState(false);
   const [fechaFiltro, setFechaFiltro] = useState("");
   const [clienteFiltro, setClienteFiltro] = useState("");
+  const { usuarioSesion, consultandoSesion } = useContext(SesionContext);
+  const esAdministrador = usuarioSesion?.rol === "Administrador";
+  const [parametros, setParametros] = useSearchParams();
+  const sucursalId = parametros.get("sucursal_id") ?? "";
+  const [sucursales, setSucursales] = useState([]);
+  const [errorSucursales, setErrorSucursales] = useState("");
+
+  const consultaSucursal =
+    esAdministrador && sucursalId
+      ? `?${new URLSearchParams({ sucursal_id: sucursalId })}`
+      : "";
 
   useEffect(() => {
+    if (consultandoSesion) return;
+
+    setError("");
+    setFacturas([]);
+
+    if (esAdministrador && !sucursalId) {
+      setLoaded(true);
+      return;
+    }
+
+    setLoaded(false);
+
     const controlador = new AbortController();
 
-    FacturaService.getFacturas(controlador.signal)
+    FacturaService.getFacturas(
+      controlador.signal,
+      esAdministrador ? sucursalId : null,
+    )
       .then((response) => {
         if (controlador.signal.aborted) return;
 
@@ -66,18 +94,32 @@ export function ListFacturas() {
       });
 
     return () => controlador.abort();
-  }, []);
+  }, [consultandoSesion, esAdministrador, sucursalId]);
 
-  if (!loaded) {
-    return (
-      <Typography role="status" sx={{ p: 3 }}>
-        Cargando facturas...
-      </Typography>
-    );
-  }
+  useEffect(() => {
+    if (consultandoSesion || !esAdministrador) return;
 
-  if (error) {
-    return <Alert severity="error">{error}</Alert>;
+    const controlador = new AbortController();
+    setErrorSucursales("");
+
+    axios
+      .get("/api/agenda/sucursales", { signal: controlador.signal })
+      .then(({ data }) => {
+        if (!controlador.signal.aborted) {
+          setSucursales(data.sucursales);
+        }
+      })
+      .catch(() => {
+        if (!controlador.signal.aborted) {
+          setErrorSucursales("No se pudieron cargar las sucursales.");
+        }
+      });
+
+    return () => controlador.abort();
+  }, [consultandoSesion, esAdministrador]);
+
+  {
+    errorSucursales && <Alert severity="error">{errorSucursales}</Alert>;
   }
 
   const clientes = [
@@ -99,11 +141,36 @@ export function ListFacturas() {
         Historial de proformas
       </Typography>
 
-      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
-        <Button component={Link} to="/factura/crear" variant="contained">
-          Registrar factura
-        </Button>
-      </Box>
+      {esAdministrador && (
+        <TextField
+          select
+          label="Sucursal"
+          value={sucursalId}
+          onChange={(evento) =>
+            setParametros({ sucursal_id: evento.target.value })
+          }
+          sx={{ minWidth: 240, mb: 2 }}
+        >
+          {sucursales.map((sucursal) => (
+            <MenuItem key={sucursal.id} value={String(sucursal.id)}>
+              {sucursal.nombre}
+            </MenuItem>
+          ))}
+        </TextField>
+      )}
+
+      {((esAdministrador && sucursalId) ||
+        (usuarioSesion?.rol === "Encargado" && usuarioSesion.sucursal_id)) && (
+        <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
+          <Button
+            component={Link}
+            to={`/factura/crear${consultaSucursal}`}
+            variant="contained"
+          >
+            Registrar factura
+          </Button>
+        </Box>
+      )}
 
       <TextField
         label="Filtrar por fecha"
@@ -130,7 +197,15 @@ export function ListFacturas() {
         ))}
       </TextField>
 
-      {facturasFiltradas.length === 0 ? (
+      {consultandoSesion || !loaded ? (
+        <Typography role="status">Cargando facturas...</Typography>
+      ) : error ? (
+        <Alert severity="error">{error}</Alert>
+      ) : esAdministrador && !sucursalId ? (
+        <Alert severity="info">
+          Selecciona una sucursal para consultar sus facturas.
+        </Alert>
+      ) : facturasFiltradas.length === 0 ? (
         <Alert severity="info">
           No hay proformas registradas para la sucursal.
         </Alert>
@@ -199,7 +274,7 @@ export function ListFacturas() {
                   <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                     <Button
                       component={Link}
-                      to={`/factura/${factura.id}`}
+                      to={`/factura/${factura.id}${consultaSucursal}`}
                       variant="outlined"
                       size="small"
                       aria-label={`Ver detalle de la proforma ${factura.numero}`}

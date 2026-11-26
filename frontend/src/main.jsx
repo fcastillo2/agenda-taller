@@ -1,4 +1,3 @@
-import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 
@@ -32,6 +31,7 @@ import { AgendaSucursal } from "./components/Agenda/AgendaSucursal";
 import { FormAgenda } from "./components/Agenda/FormAgenda";
 import { FormCita } from "./components/Cita/FormCita";
 import { FormFactura } from "./components/Factura/FormFactura";
+import { SesionProvider } from "./context/SesionProvider";
 
 const rutas = createBrowserRouter([
   {
@@ -168,9 +168,9 @@ const rutas = createBrowserRouter([
 ]);
 
 createRoot(document.getElementById("root")).render(
-  <StrictMode>
-    <UserProvider>
+  <UserProvider>
+    <SesionProvider>
       <RouterProvider router={rutas} />
-    </UserProvider>
-  </StrictMode>,
+    </SesionProvider>
+  </UserProvider>,
 );

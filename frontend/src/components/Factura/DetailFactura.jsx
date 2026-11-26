@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useLocation } from "react-router-dom";
+import {
+  Link,
+  useParams,
+  useLocation,
+  useSearchParams,
+} from "react-router-dom";
 import {
   Alert,
   Box,
@@ -50,6 +55,9 @@ export function DetailFactura() {
   const { state } = useLocation();
   const avisoGuardado = state?.avisoGuardado;
 
+  const [parametros] = useSearchParams();
+  const sucursalId = parametros.get("sucursal_id");
+
   useEffect(() => {
     const controlador = new AbortController();
 
@@ -57,7 +65,7 @@ export function DetailFactura() {
     setError("");
     setFactura(null);
 
-    FacturaService.getFacturaById(id, controlador.signal)
+    FacturaService.getFacturaById(id, controlador.signal, sucursalId)
       .then((response) => {
         if (controlador.signal.aborted) return;
 
@@ -78,12 +86,19 @@ export function DetailFactura() {
       });
 
     return () => controlador.abort();
-  }, [id]);
+  }, [id, sucursalId]);
 
   return (
     <Box sx={{ py: 3 }}>
       <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
-        <Button component={Link} to="/factura" variant="outlined">
+        <Button
+          component={Link}
+          to={
+            sucursalId
+              ? `/factura?${new URLSearchParams({ sucursal_id: sucursalId })}`
+              : "/factura"
+          }
+        >
           Volver al historial
         </Button>
       </Box>

@@ -12,6 +12,37 @@ class FacturaModel
     public function listarPorEncargado(int $encargadoId): array
     {
         $sql = "
+        SELECT
+            f.id,
+            f.numero,
+            f.fecha,
+            cliente.nombre AS cliente,
+            f.total,
+            e.nombre AS estado
+        FROM factura AS f
+        INNER JOIN usuario AS cliente
+            ON cliente.id = f.cliente_id
+        INNER JOIN usuario AS encargado
+            ON encargado.sucursal_id = f.sucursal_id
+        INNER JOIN rol AS r
+            ON r.id = encargado.rol_id
+        INNER JOIN estado_factura AS e
+            ON e.id = f.estado_id
+        WHERE encargado.id = ?
+          AND r.nombre = 'Encargado'
+        ORDER BY f.fecha DESC, f.id DESC
+    ";
+
+        return $this->enlace->executeSQL(
+            $sql,
+            [$encargadoId],
+            'i'
+        );
+    }
+
+    public function listarPorSucursal(int $sucursalId): array
+    {
+        $sql = "
             SELECT
                 f.id,
                 f.numero,
@@ -24,31 +55,24 @@ class FacturaModel
             INNER JOIN usuario AS cliente
                 ON cliente.id = f.cliente_id
 
-            INNER JOIN usuario AS encargado
-                ON encargado.sucursal_id = f.sucursal_id
-
-            INNER JOIN rol AS r
-                ON r.id = encargado.rol_id
 
             INNER JOIN estado_factura AS e
                 ON e.id = f.estado_id
 
-            WHERE encargado.id = ?
-              AND r.nombre = 'Encargado'
-
+            WHERE f.sucursal_id = ?
             ORDER BY f.fecha DESC, f.id DESC
         ";
 
         return $this->enlace->executeSQL(
             $sql,
-            [$encargadoId],
+            [$sucursalId],
             'i'
         );
     }
 
     public function obtenerPorId(
         int $facturaId,
-        int $encargadoId
+        int $sucursalId
     ): ?array {
         // Consultar el encabezado y comprobar la sucursal.
         $sql = "
@@ -84,20 +108,13 @@ class FacturaModel
         INNER JOIN sucursal AS s
             ON s.id = f.sucursal_id
 
-        INNER JOIN usuario AS encargado
-            ON encargado.sucursal_id = f.sucursal_id
-
-        INNER JOIN rol AS r
-            ON r.id = encargado.rol_id
-
         WHERE f.id = ?
-          AND encargado.id = ?
-          AND r.nombre = 'Encargado'
+            AND f.sucursal_id = ?
     ";
 
         $filas = $this->enlace->executeSQL(
             $sql,
-            [$facturaId, $encargadoId],
+            [$facturaId, $sucursalId],
             'ii'
         );
 

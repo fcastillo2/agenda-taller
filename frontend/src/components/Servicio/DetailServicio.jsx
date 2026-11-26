@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useContext } from "react";
 import { Link, useParams } from "react-router-dom";
 import Grid from "@mui/material/Grid2";
 import { Alert, Box, Button, Paper, Typography } from "@mui/material";
 import ServicioService from "../../services/ServicioService";
+import { SesionContext } from "../../context/SesionContext";
 
 const formatoPrecio = new Intl.NumberFormat("es-CR", {
   style: "currency",
@@ -16,6 +17,9 @@ export function DetailServicio() {
   const [servicio, setServicio] = useState(null);
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(true);
+
+  const { usuarioSesion } = useContext(SesionContext);
+  const puedeEditarCatalogo = usuarioSesion?.rol === "Administrador";
 
   useEffect(() => {
     const controlador = new AbortController();
@@ -168,7 +172,7 @@ export function DetailServicio() {
           Volver a servicios
         </Button>
 
-        {!cargando && !error && servicio && (
+        {!cargando && !error && servicio && puedeEditarCatalogo && (
           <Button
             component={Link}
             to={`/servicio/${servicio.id}/editar`}

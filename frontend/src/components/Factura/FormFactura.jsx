@@ -11,7 +11,7 @@ import {
   Button,
   MenuItem,
 } from "@mui/material";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import FacturaService from "../../services/FacturaService";
 import ProductoService from "../../services/ProductoService";
@@ -36,6 +36,9 @@ export function FormFactura() {
   const [datosRegistro, setDatosRegistro] = useState(null);
   const [clienteId, setClienteId] = useState("");
   const [errorCantidad, setErrorCantidad] = useState(null);
+
+  const [parametros] = useSearchParams();
+  const sucursalId = parametros.get("sucursal_id");
 
   useEffect(() => {
     if (!id) return;
@@ -143,7 +146,7 @@ export function FormFactura() {
     const controlador = new AbortController();
     const { signal } = controlador;
 
-    FacturaService.getContextoRegistro(signal)
+    FacturaService.getContextoRegistro(controlador.signal, sucursalId)
       .then(({ data }) => {
         if (!signal.aborted) setDatosRegistro(data);
       })
@@ -156,8 +159,10 @@ export function FormFactura() {
         }
       });
 
+    if (!esFacturaDirecta) return;
+
     return () => controlador.abort();
-  }, [esFacturaDirecta]);
+  }, [esFacturaDirecta, sucursalId]);
 
   const clienteRegistro = datosRegistro?.clientes.find(
     (cliente) => String(cliente.id) === clienteId,
@@ -241,9 +246,16 @@ export function FormFactura() {
 
     try {
       const { data } = esFacturaDirecta
-        ? await FacturaService.registrarFactura(Number(clienteId), detalle)
+        ? await FacturaService.registrarFactura(clienteId, detalle, sucursalId)
         : await FacturaService.completarFactura(id, detalle);
-      navegar(`/factura/${data.factura_id}`, {
+
+      const facturaId = esFacturaDirecta ? data.factura_id : id;
+      const consultaSucursal =
+        esFacturaDirecta && sucursalId
+          ? `?${new URLSearchParams({ sucursal_id: sucursalId })}`
+          : "";
+
+      navegar(`/factura/${facturaId}${consultaSucursal}`, {
         replace: true,
         state: {
           avisoGuardado: esFacturaDirecta

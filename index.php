@@ -27,6 +27,9 @@ try {
     require_once __DIR__ . '/models/AgendaModel.php';
     require_once __DIR__ . '/controllers/AgendaController.php';
 
+    require_once __DIR__ . '/models/UsuarioModel.php';
+    require_once __DIR__ . '/controllers/AuthController.php';
+
     // Procesar la ruta solicitada.
     $rutas = new RoutesController();
     $rutas->ejecutar();

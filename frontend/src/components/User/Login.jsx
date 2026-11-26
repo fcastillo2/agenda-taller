@@ -1,28 +1,29 @@
-import { useState, useContext } from 'react';
-import FormControl from '@mui/material/FormControl';
-import Grid from '@mui/material/Grid2';
-import Typography from '@mui/material/Typography';
-import { useForm, Controller } from 'react-hook-form';
-import TextField from '@mui/material/TextField';
-import Button from '@mui/material/Button';
-import { yupResolver } from '@hookform/resolvers/yup';
-import * as yup from 'yup';
-import { useNavigate } from 'react-router-dom';
-import { Toaster } from 'react-hot-toast';
-import toast from 'react-hot-toast';
-import UserService from '../../services/UserService';
-import { UserContext } from '../../context/UserContext';
+import { useState, useContext } from "react";
+import Alert from "@mui/material/Alert";
+import { iniciarSesion, cerrarSesion } from "../../services/AuthService";
+import { SesionContext } from "../../context/SesionContext";
+import FormControl from "@mui/material/FormControl";
+import Grid from "@mui/material/Grid2";
+import Typography from "@mui/material/Typography";
+import { useForm, Controller } from "react-hook-form";
+import TextField from "@mui/material/TextField";
+import Button from "@mui/material/Button";
+import { yupResolver } from "@hookform/resolvers/yup";
+import * as yup from "yup";
 
 export function Login() {
-  const navigate = useNavigate();
-  const { saveUser } = useContext(UserContext);
+  const [errorLogin, setErrorLogin] = useState("");
+  const [enviando, setEnviando] = useState(false);
+
+  const { usuarioSesion, setUsuarioSesion, consultandoSesion, errorSesion } =
+    useContext(SesionContext);
   // Esquema de validación
   const loginSchema = yup.object({
     email: yup
       .string()
-      .required('El email es requerido')
-      .email('Formato email'),
-    password: yup.string().required('El password es requerido'),
+      .required("El email es requerido")
+      .email("Formato email"),
+    password: yup.string().required("El password es requerido"),
   });
   const {
     control,
@@ -31,61 +32,53 @@ export function Login() {
   } = useForm({
     // Valores iniciales
     defaultValues: {
-      email: '',
-      password: '',
+      email: "",
+      password: "",
     },
     // Asignación de validaciones
     resolver: yupResolver(loginSchema),
   });
 
-  // Valores de formulario
+  async function onSubmit({ email, password }) {
+    if (enviando) return;
 
-  const [error, setError] = useState(null);
-  // Accion submit
-  const onSubmit = (DataForm) => {
+    setErrorLogin("");
+    setUsuarioSesion(null);
+    setEnviando(true);
+
     try {
-      UserService.loginUser(DataForm)
-        .then((response) => {
-          console.log(response);
-         //Validar la respuesta
-         if(response.data !=null 
-          && response.data !='undefined'
-          && response.data !='Usuario no valido'
-         ){
-          //Usuario válido o identificado
-          //Guardar el token
-          saveUser(response.data)
-          toast.success('Bienvenido, usuario',{
-            duration:4000
-          })
-          return navigate('/')
-         }else{
-          //Usuario No válido
-          toast.error('Usuario No válido',{
-            duration:4000
-          })
-         }
-        })
-        .catch((error) => {
-          if (error instanceof SyntaxError) {
-            console.log(error);
-            setError(error);
-            throw new Error('Respuesta no válida del servidor');
-          }
-        });
-    } catch (e) {
-      console.error('Error:', e);
+      const { data } = await iniciarSesion(email.trim(), password);
+      setUsuarioSesion(data.usuario);
+    } catch (fallo) {
+      setErrorLogin(
+        fallo.response?.data?.mensaje ?? "No se pudo iniciar sesión.",
+      );
+    } finally {
+      setEnviando(false);
     }
-  };
+  }
 
-  // Si ocurre error al realizar el submit
-  const onError = (errors, e) => console.log(errors, e);
+  async function salir() {
+    if (enviando || consultandoSesion) return;
 
-  if (error) return <p>Error: {error.message}</p>;
+    setErrorLogin("");
+    setEnviando(true);
+
+    try {
+      await cerrarSesion();
+      setUsuarioSesion(null);
+    } catch (fallo) {
+      setErrorLogin(
+        fallo.response?.data?.mensaje ?? "No se pudo cerrar la sesión.",
+      );
+    } finally {
+      setEnviando(false);
+    }
+  }
+
   return (
     <>
-      <Toaster />
-      <form onSubmit={handleSubmit(onSubmit, onError)} noValidate>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <Grid container spacing={1}>
           <Grid size={12} sm={12}>
             <Typography variant="h5" gutterBottom>
@@ -104,7 +97,7 @@ export function Login() {
                     id="email"
                     label="Email"
                     error={Boolean(errors.email)}
-                    helperText={errors.email ? errors.email.message : ' '}
+                    helperText={errors.email ? errors.email.message : " "}
                   />
                 )}
               />
@@ -122,7 +115,7 @@ export function Login() {
                     label="Password"
                     type="password"
                     error={Boolean(errors.password)}
-                    helperText={errors.password ? errors.password.message : ' '}
+                    helperText={errors.password ? errors.password.message : " "}
                   />
                 )}
               />
@@ -133,10 +126,35 @@ export function Login() {
               type="submit"
               variant="contained"
               color="secondary"
+              disabled={consultandoSesion || enviando}
               sx={{ m: 1 }}
             >
-              Login
+              {enviando ? "Ingresando…" : "Iniciar sesión"}
             </Button>
+
+            {errorLogin && <Alert severity="error">{errorLogin}</Alert>}
+
+            {errorSesion && <Alert severity="warning">{errorSesion}</Alert>}
+
+            {usuarioSesion && (
+              <Alert severity="success">
+                Sesión iniciada: {usuarioSesion.nombre} · {usuarioSesion.rol}
+                {usuarioSesion.sucursal_id !== null &&
+                  ` · Sucursal ${usuarioSesion.sucursal_id}`}
+              </Alert>
+            )}
+
+            {usuarioSesion && (
+              <Button
+                type="button"
+                variant="outlined"
+                onClick={salir}
+                disabled={enviando || consultandoSesion}
+                sx={{ m: 1 }}
+              >
+                Cerrar sesión
+              </Button>
+            )}
           </Grid>
         </Grid>
       </form>

@@ -57,7 +57,7 @@ class AgendaController
 
 
 
-    public function crear(string $sucursal, string $tipo): void
+    public function crear(string $sucursal, string $tipo, int $usuarioId): void
     {
         $sucursalId = filter_var($sucursal, FILTER_VALIDATE_INT, [
             'options' => ['min_range' => 1],
@@ -123,7 +123,7 @@ class AgendaController
             return;
         }
 
-        $creadoPor = $tipo === 'bloqueo' ? 10 : null;
+        $creadoPor = $tipo === 'bloqueo' ? $usuarioId : null;
 
         $modelo = new AgendaModel();
 
