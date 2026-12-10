@@ -4,13 +4,15 @@ class CitaController
 {
     public function __construct(private int $encargadoId) {}
 
-    public function listar(): void
+    public function listar(string $rol): void
     {
         $modelo = new CitaModel();
 
-        $citas = $modelo->listarPorEncargado(
-            $this->encargadoId
-        );
+        $citas = match ($rol) {
+            'Cliente' => $modelo->listarPorCliente($this->encargadoId),
+            'Encargado' => $modelo->listarPorEncargado($this->encargadoId),
+            'Administrador' => $modelo->listarTodas(),
+        };
 
         Response::json([
             'cantidad' => count($citas),
@@ -36,12 +38,31 @@ class CitaController
         ]);
     }
 
+    public function contextoReservaCliente(): void
+    {
+        $modelo = new CitaModel();
+        $sucursales = (new SucursalModel())->listar();
+
+        Response::json([
+            'sucursales' => array_map(
+                static fn(array $sucursal): array => [
+                    'id' => (int) $sucursal['id'],
+                    'nombre' => $sucursal['nombre'],
+                ],
+                $sucursales
+            ),
+            'servicios' => $modelo->listarServiciosReserva(),
+            'estado_inicial' => $modelo->obtenerEstadoInicialReserva(),
+        ]);
+    }
+
     private function validarRangoReserva(
         CitaModel $modelo,
         int $sucursalId,
         string $fecha,
         string $horaInicio,
-        int $duracionMinutos
+        int $duracionMinutos,
+        ?int $citaExcluidaId = null
     ): array {
         $zona = new DateTimeZone('America/Costa_Rica');
         $dia = DateTimeImmutable::createFromFormat('!Y-m-d', $fecha, $zona);
@@ -93,10 +114,14 @@ class CitaController
             throw new DomainException('La reserva se cruza con un bloqueo de la sucursal.');
         }
 
+        if ($modelo->hayCitaEnRango($sucursalId, $inicioSql, $finSql, $citaExcluidaId)) {
+            throw new DomainException('El horario se cruza con otra reserva de la sucursal.');
+        }
+
         return ['inicio' => $inicioSql, 'fin' => $finSql];
     }
 
-    public function disponibilidad(): void
+    public function disponibilidad(string $rol = 'Encargado'): void
     {
 
 
@@ -119,11 +144,32 @@ class CitaController
         }
 
         $modelo = new CitaModel();
-        $contexto = $modelo->obtenerContextoEncargado($this->encargadoId);
 
-        if ($contexto === null) {
-            Response::json(['mensaje' => 'El encargado no tiene una sucursal asignada.'], 404);
-            return;
+        if ($rol === 'Cliente') {
+            $sucursalId = filter_var(
+                $_GET['sucursal_id'] ?? null,
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+
+            if ($sucursalId === false) {
+                Response::json(['mensaje' => 'Selecciona una sucursal válida.'], 422);
+                return;
+            }
+
+            if ((new SucursalModel())->obtenerPorId($sucursalId) === null) {
+                Response::json(['mensaje' => 'La sucursal seleccionada no existe.'], 404);
+                return;
+            }
+        } else {
+            $contexto = $modelo->obtenerContextoEncargado($this->encargadoId);
+
+            if ($contexto === null) {
+                Response::json(['mensaje' => 'El encargado no tiene una sucursal asignada.'], 404);
+                return;
+            }
+
+            $sucursalId = (int) $contexto['sucursal_id'];
         }
 
         $duracion = $modelo->obtenerDuracionServicio($servicioId);
@@ -136,7 +182,7 @@ class CitaController
         try {
             $rango = $this->validarRangoReserva(
                 $modelo,
-                (int) $contexto['sucursal_id'],
+                $sucursalId,
                 $fecha,
                 $horaInicio,
                 $duracion
@@ -153,7 +199,7 @@ class CitaController
         }
     }
 
-    public function registrarReserva(): void
+    public function registrarReserva(string $rol = 'Encargado'): void
     {
         $datos = json_decode(file_get_contents('php://input'));
 
@@ -163,11 +209,16 @@ class CitaController
         }
 
         $opcionesId = ['options' => ['min_range' => 1]];
-        $clienteId = filter_var(
-            $datos->cliente_id ?? null,
-            FILTER_VALIDATE_INT,
-            $opcionesId
-        );
+        $esCliente = $rol === 'Cliente';
+        $usuarioId = $this->encargadoId;
+
+        $clienteId = $esCliente
+            ? $usuarioId
+            : filter_var(
+                $datos->cliente_id ?? null,
+                FILTER_VALIDATE_INT,
+                $opcionesId
+            );
         $servicioId = filter_var(
             $datos->servicio_id ?? null,
             FILTER_VALIDATE_INT,
@@ -201,11 +252,31 @@ class CitaController
         }
 
         $modelo = new CitaModel();
-        $contexto = $modelo->obtenerContextoEncargado($this->encargadoId);
+        if ($esCliente) {
+            $sucursalId = filter_var(
+                $datos->sucursal_id ?? null,
+                FILTER_VALIDATE_INT,
+                $opcionesId
+            );
 
-        if ($contexto === null) {
-            Response::json(['mensaje' => 'El encargado no tiene una sucursal asignada.'], 404);
-            return;
+            if ($sucursalId === false) {
+                Response::json(['mensaje' => 'Selecciona una sucursal válida.'], 422);
+                return;
+            }
+
+            if ((new SucursalModel())->obtenerPorId($sucursalId) === null) {
+                Response::json(['mensaje' => 'La sucursal seleccionada no existe.'], 404);
+                return;
+            }
+        } else {
+            $contexto = $modelo->obtenerContextoEncargado($usuarioId);
+
+            if ($contexto === null) {
+                Response::json(['mensaje' => 'El encargado no tiene una sucursal asignada.'], 404);
+                return;
+            }
+
+            $sucursalId = (int) $contexto['sucursal_id'];
         }
 
         $duracion = $modelo->obtenerDuracionServicio($servicioId);
@@ -221,8 +292,6 @@ class CitaController
             Response::json(['mensaje' => 'No está configurado el estado inicial de la cita.'], 500);
             return;
         }
-
-        $sucursalId = (int) $contexto['sucursal_id'];
 
         try {
             $rango = $this->validarRangoReserva(
@@ -244,7 +313,7 @@ class CitaController
             $clienteId,
             $sucursalId,
             $servicioId,
-            $this->encargadoId,
+            $usuarioId,
             $estadoId,
             $rango,
             $respuestas
@@ -257,8 +326,319 @@ class CitaController
         ], 201);
     }
 
+    public function confirmar(string $identificador): void
+    {
+        $citaId = filter_var(
+            $identificador,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
 
-    public function detalle(string $identificador): void
+        if ($citaId === false) {
+            Response::json(['mensaje' => 'El ID de la reserva no es válido.'], 422);
+            return;
+        }
+
+        $modelo = new CitaModel();
+        $pendienteId = $modelo->obtenerIdEstadoCita('Pendiente');
+        $confirmadaId = $modelo->obtenerIdEstadoCita('Confirmada');
+
+        if ($pendienteId === null || $confirmadaId === null) {
+            Response::json(['mensaje' => 'Los estados de la reserva no están configurados.'], 500);
+            return;
+        }
+
+        $inicioMinimo = (new DateTimeImmutable('now', new DateTimeZone('America/Costa_Rica')))
+            ->modify('+1 second')
+            ->format('Y-m-d H:i:s');
+
+        $actualizada = $modelo->cambiarEstado(
+            $citaId,
+            $pendienteId,
+            $confirmadaId,
+            'Cliente',
+            $this->encargadoId,
+            $inicioMinimo
+        );
+
+        if (!$actualizada) {
+            Response::json([
+                'mensaje' => 'No se pudo confirmar la reserva. Debe ser propia, estar pendiente y no haber comenzado.',
+            ], 409);
+            return;
+        }
+
+        Response::json([
+            'mensaje' => 'Asistencia confirmada.',
+            'estado' => 'Confirmada',
+        ]);
+    }
+
+    public function cancelar(string $identificador, array $usuario): void
+    {
+        $citaId = filter_var(
+            $identificador,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+
+        if ($citaId === false) {
+            Response::json(['mensaje' => 'El ID de la reserva no es válido.'], 422);
+            return;
+        }
+
+        $rol = $usuario['rol'];
+
+        if ($rol === 'Cliente') {
+            $alcanceId = (int) $usuario['id'];
+            $plazo = '+24 hours';
+        } elseif ($rol === 'Encargado' && !empty($usuario['sucursal_id'])) {
+            $alcanceId = (int) $usuario['sucursal_id'];
+            $plazo = '+10 minutes';
+        } else {
+            Response::json(['mensaje' => 'No tienes permiso para cancelar reservas.'], 403);
+            return;
+        }
+
+        $inicioMinimo = (new DateTimeImmutable('now', new DateTimeZone('America/Costa_Rica')))
+            ->modify($plazo)
+            ->format('Y-m-d H:i:s');
+
+        $modelo = new CitaModel();
+        $canceladaId = $modelo->obtenerIdEstadoCita('Cancelada');
+
+        if ($canceladaId === null) {
+            Response::json(['mensaje' => 'El estado Cancelada no está configurado.'], 500);
+            return;
+        }
+
+        foreach (['Pendiente', 'Confirmada', 'Reprogramada'] as $estado) {
+            $estadoActualId = $modelo->obtenerIdEstadoCita($estado);
+
+            if (
+                $estadoActualId !== null
+                && $modelo->cambiarEstado(
+                    $citaId,
+                    $estadoActualId,
+                    $canceladaId,
+                    $rol,
+                    $alcanceId,
+                    $inicioMinimo
+                )
+            ) {
+                Response::json([
+                    'mensaje' => 'Reserva cancelada.',
+                    'estado' => 'Cancelada',
+                ]);
+                return;
+            }
+        }
+
+        Response::json([
+            'mensaje' => 'No se pudo cancelar la reserva. Revisa si tienes acceso, su estado y el plazo de cancelación.',
+        ], 409);
+    }
+
+    public function completar(string $identificador, array $usuario): void
+    {
+        if ($usuario['rol'] !== 'Encargado' || empty($usuario['sucursal_id'])) {
+            Response::json(['mensaje' => 'Solo el encargado de la sucursal puede completar reservas.'], 403);
+            return;
+        }
+
+        $citaId = filter_var(
+            $identificador,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+
+        if ($citaId === false) {
+            Response::json(['mensaje' => 'El ID de la reserva no es válido.'], 422);
+            return;
+        }
+
+        $ahora = (new DateTimeImmutable('now', new DateTimeZone('America/Costa_Rica')))
+            ->format('Y-m-d H:i:s');
+
+        $modelo = new CitaModel();
+        $completadaId = $modelo->obtenerIdEstadoCita('Completada');
+
+        if ($completadaId === null) {
+            Response::json(['mensaje' => 'El estado Completada no está configurado.'], 500);
+            return;
+        }
+
+        foreach (['Confirmada', 'Reprogramada'] as $estado) {
+            $estadoActualId = $modelo->obtenerIdEstadoCita($estado);
+
+            if (
+                $estadoActualId !== null
+                && $modelo->cambiarEstado(
+                    $citaId,
+                    $estadoActualId,
+                    $completadaId,
+                    'Encargado',
+                    (int) $usuario['sucursal_id'],
+                    null,
+                    $ahora
+                )
+            ) {
+                Response::json([
+                    'mensaje' => 'Reserva completada.',
+                    'estado' => 'Completada',
+                ]);
+                return;
+            }
+        }
+
+        Response::json([
+            'mensaje' => 'No se pudo completar la reserva. Revisa la sucursal, el estado y la hora de fin.',
+        ], 409);
+    }
+
+    public function reprogramar(string $identificador, array $usuario): void
+    {
+        if ($usuario['rol'] !== 'Encargado' || empty($usuario['sucursal_id'])) {
+            Response::json(['mensaje' => 'Solo un encargado con sucursal puede reprogramar reservas.'], 403);
+            return;
+        }
+
+        $citaId = filter_var(
+            $identificador,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+
+        $datos = json_decode(file_get_contents('php://input'));
+
+        if (!$datos instanceof stdClass) {
+            Response::json(['mensaje' => 'Se esperaba un objeto JSON.'], 400);
+            return;
+        }
+
+        $fecha = $datos->fecha ?? null;
+        $horaInicio = $datos->hora_inicio ?? null;
+
+        if ($citaId === false || !is_string($fecha) || !is_string($horaInicio)) {
+            Response::json(['mensaje' => 'Indica una cita, una fecha y una hora válidas.'], 422);
+            return;
+        }
+
+        $modelo = new CitaModel();
+        $sucursalId = (int) $usuario['sucursal_id'];
+        $cita = $modelo->obtenerPorId($citaId, (int) $usuario['id']);
+
+        if ($cita === null) {
+            Response::json(['mensaje' => 'No se encontró la reserva en tu sucursal.'], 404);
+            return;
+        }
+
+        if (!in_array($cita['estado'], ['Pendiente', 'Confirmada', 'Reprogramada'], true)) {
+            Response::json(['mensaje' => 'El estado actual no permite reprogramar la reserva.'], 409);
+            return;
+        }
+
+        $servicioActualId = (int) $cita['servicio_id'];
+        $servicioNuevoId = $servicioActualId;
+
+        if (property_exists($datos, 'servicio_id')) {
+            $servicioNuevoId = filter_var(
+                $datos->servicio_id,
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+
+            if ($servicioNuevoId === false) {
+                Response::json(['mensaje' => 'Selecciona un servicio válido.'], 422);
+                return;
+            }
+        }
+
+        $duracion = $modelo->obtenerDuracionServicio($servicioNuevoId);
+
+        if ($duracion === null) {
+            Response::json(['mensaje' => 'El servicio seleccionado no existe.'], 422);
+            return;
+        }
+        $estadoActualId = $modelo->obtenerIdEstadoCita($cita['estado']);
+        $reprogramadaId = $modelo->obtenerIdEstadoCita('Reprogramada');
+
+        if ($duracion === null || $estadoActualId === null || $reprogramadaId === null) {
+            Response::json(['mensaje' => 'No se pudo recuperar el servicio o los estados de la reserva.'], 500);
+            return;
+        }
+
+        try {
+            $rango = $this->validarRangoReserva(
+                $modelo,
+                $sucursalId,
+                $fecha,
+                $horaInicio,
+                $duracion,
+                $citaId
+            );
+        } catch (InvalidArgumentException $error) {
+            Response::json(['mensaje' => $error->getMessage()], 422);
+            return;
+        } catch (DomainException $error) {
+            Response::json(['mensaje' => $error->getMessage()], 409);
+            return;
+        }
+
+        $ahora = (new DateTimeImmutable('now', new DateTimeZone('America/Costa_Rica')))
+            ->format('Y-m-d H:i:s');
+
+        if ($rango['inicio'] <= $ahora || $rango['inicio'] === $cita['inicio']) {
+            if ($rango['inicio'] <= $ahora) {
+                Response::json(['mensaje' => 'Selecciona una fecha y hora futuras.'], 422);
+                return;
+            }
+
+            if ($rango['inicio'] === $cita['inicio'] && $servicioNuevoId === $servicioActualId) {
+                Response::json(['mensaje' => 'Cambia la fecha, la hora o el servicio.'], 422);
+                return;
+            }
+        }
+
+
+        try {
+            if ($servicioNuevoId !== $servicioActualId) {
+                $modelo->reprogramarConServicio(
+                    $cita,
+                    $sucursalId,
+                    $estadoActualId,
+                    $reprogramadaId,
+                    $servicioNuevoId,
+                    $rango
+                );
+            } else {
+                $actualizada = $modelo->reprogramarHorario(
+                    $citaId,
+                    $sucursalId,
+                    $estadoActualId,
+                    $reprogramadaId,
+                    $cita['inicio'],
+                    $cita['fin'],
+                    $rango
+                );
+
+                if (!$actualizada) {
+                    throw new DomainException('La reserva cambió mientras la editabas. Vuelve a abrir el detalle.');
+                }
+            }
+        } catch (DomainException $error) {
+            Response::json(['mensaje' => $error->getMessage()], 409);
+            return;
+        }
+
+        Response::json([
+            'mensaje' => 'Reserva reprogramada.',
+            'estado' => 'Reprogramada',
+        ]);
+    }
+
+
+    public function detalle(string $identificador, string $rol): void
     {
         $id = filter_var(
             $identificador,
@@ -283,10 +663,11 @@ class CitaController
 
         $modelo = new CitaModel();
 
-        $cita = $modelo->obtenerPorId(
-            $id,
-            $this->encargadoId
-        );
+        $cita = match ($rol) {
+            'Cliente' => $modelo->obtenerPorIdParaCliente($id, $this->encargadoId),
+            'Encargado' => $modelo->obtenerPorId($id, $this->encargadoId),
+            'Administrador' => $modelo->obtenerPorIdParaAdministrador($id),
+        };
 
         if ($cita === null) {
             Response::json(

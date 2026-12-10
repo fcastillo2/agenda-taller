@@ -51,8 +51,68 @@ class CitaModel
         );
     }
 
+    public function listarPorCliente(int $clienteId): array
+    {
+        $sql = "
+            SELECT
+                c.id,
+                c.inicio,
+                c.fin,
+                cliente.nombre AS cliente,
+                servicio.nombre AS servicio,
+                estado.nombre AS estado,
+                estado.color AS estado_color
 
+            FROM cita AS c
 
+            INNER JOIN usuario AS cliente
+                ON cliente.id = c.cliente_id
+
+            INNER JOIN servicio
+                ON servicio.id = c.servicio_id
+
+            INNER JOIN estado_cita AS estado
+                ON estado.id = c.estado_id
+
+            WHERE c.cliente_id = ?
+            ORDER BY c.inicio DESC, c.id DESC
+        ";
+
+        return $this->enlace->executeSQL(
+            $sql,
+            [$clienteId],
+            'i'
+        );
+    }
+
+    public function listarTodas(): array
+    {
+        $sql = "
+            SELECT
+                c.id,
+                c.inicio,
+                c.fin,
+                cliente.nombre AS cliente,
+                servicio.nombre AS servicio,
+                estado.nombre AS estado,
+                estado.color AS estado_color
+
+            FROM cita AS c
+
+            INNER JOIN usuario AS cliente
+                ON cliente.id = c.cliente_id
+
+            INNER JOIN servicio
+                ON servicio.id = c.servicio_id
+
+            INNER JOIN estado_cita AS estado
+                ON estado.id = c.estado_id
+
+            ORDER BY c.inicio DESC, c.id DESC
+        ";
+
+        return $this->enlace->executeSQL($sql);
+    }
 
     public function obtenerPorId(
         int $citaId,
@@ -61,6 +121,7 @@ class CitaModel
         $sql = "
         SELECT
             c.id,
+            c.servicio_id,
             c.fecha_creacion,
             c.inicio,
             c.fin,
@@ -111,6 +172,113 @@ class CitaModel
 
         return $filas[0] ?? null;
     }
+
+    public function obtenerPorIdParaCliente(int $citaId, int $clienteId): ?array
+    {
+        $sql = "
+        SELECT
+            c.id,
+            c.fecha_creacion,
+            c.inicio,
+            c.fin,
+
+            cliente.identificacion AS cliente_identificacion,
+            cliente.nombre AS cliente_nombre,
+
+            sucursal.nombre AS sucursal_nombre,
+            servicio.nombre AS servicio_nombre,
+
+            estado.nombre AS estado,
+            estado.color AS estado_color,
+
+            c.descripcion_trabajo,
+            c.material_pieza,
+            c.uso_pieza
+
+        FROM cita AS c
+
+        INNER JOIN usuario AS cliente
+            ON cliente.id = c.cliente_id
+
+        INNER JOIN sucursal
+            ON sucursal.id = c.sucursal_id
+
+        INNER JOIN servicio
+            ON servicio.id = c.servicio_id
+
+        INNER JOIN estado_cita AS estado
+            ON estado.id = c.estado_id
+
+        INNER JOIN usuario AS encargado
+            ON encargado.sucursal_id = c.sucursal_id
+
+        INNER JOIN rol AS r
+            ON r.id = encargado.rol_id
+
+        WHERE c.id = ?
+         AND c.cliente_id = ?
+    ";
+
+        $filas = $this->enlace->executeSQL(
+            $sql,
+            [$citaId, $clienteId],
+            'ii'
+        );
+
+        return $filas[0] ?? null;
+    }
+
+
+    public function obtenerPorIdParaAdministrador(int $citaId): ?array
+    {
+        $sql = "
+        SELECT
+            c.id,
+            c.fecha_creacion,
+            c.inicio,
+            c.fin,
+
+            cliente.identificacion AS cliente_identificacion,
+            cliente.nombre AS cliente_nombre,
+
+            sucursal.nombre AS sucursal_nombre,
+            servicio.nombre AS servicio_nombre,
+
+            estado.nombre AS estado,
+            estado.color AS estado_color,
+
+            c.descripcion_trabajo,
+            c.material_pieza,
+            c.uso_pieza
+
+        FROM cita AS c
+
+        INNER JOIN usuario AS cliente
+            ON cliente.id = c.cliente_id
+
+        INNER JOIN sucursal
+            ON sucursal.id = c.sucursal_id
+
+        INNER JOIN servicio
+            ON servicio.id = c.servicio_id
+
+        INNER JOIN estado_cita AS estado
+            ON estado.id = c.estado_id
+
+        INNER JOIN usuario AS encargado
+            ON encargado.sucursal_id = c.sucursal_id
+
+        INNER JOIN rol AS r
+            ON r.id = encargado.rol_id
+
+        WHERE c.id = ?
+    ";
+
+        $filas = $this->enlace->executeSQL($sql, [$citaId], 'i');
+
+        return $filas[0] ?? null;
+    }
+
 
     public function obtenerContextoEncargado(int $encargadoId): ?array
     {
@@ -191,6 +359,34 @@ class CitaModel
         );
 
         return $filas !== [];
+    }
+
+    public function hayCitaEnRango(
+        int $sucursalId,
+        string $inicio,
+        string $fin,
+        ?int $citaExcluidaId = null
+    ): bool {
+        $sql = "SELECT c.id
+            FROM cita AS c
+            INNER JOIN estado_cita AS e ON e.id = c.estado_id
+            WHERE c.sucursal_id = ?
+              AND c.inicio < ?
+              AND c.fin > ?
+              AND e.nombre IN ('Pendiente', 'Confirmada', 'Reprogramada')";
+
+        $parametros = [$sucursalId, $fin, $inicio];
+        $tipos = 'iss';
+
+        if ($citaExcluidaId !== null) {
+            $sql .= ' AND c.id <> ?';
+            $parametros[] = $citaExcluidaId;
+            $tipos .= 'i';
+        }
+
+        $sql .= ' LIMIT 1';
+
+        return $this->enlace->executeSQL($sql, $parametros, $tipos) !== [];
     }
 
     public function obtenerDuracionServicio(int $servicioId): ?int
@@ -347,5 +543,200 @@ class CitaModel
         );
 
         return $filas[0] ?? null;
+    }
+
+    public function cambiarEstado(
+        int $citaId,
+        int $estadoActualId,
+        int $estadoNuevoId,
+        string $rol,
+        int $alcanceId,
+        ?string $inicioMinimo = null,
+        ?string $finMaximo = null
+    ): bool {
+        $columnaAlcance = match ($rol) {
+            'Cliente' => 'cliente_id',
+            'Encargado' => 'sucursal_id',
+            default => throw new InvalidArgumentException(
+                'El rol no puede cambiar el estado de la cita.'
+            ),
+        };
+
+        $sql = "UPDATE cita
+            SET estado_id = ?
+            WHERE id = ?
+              AND estado_id = ?
+              AND {$columnaAlcance} = ?";
+
+        $parametros = [
+            $estadoNuevoId,
+            $citaId,
+            $estadoActualId,
+            $alcanceId,
+        ];
+        $tipos = 'iiii';
+
+        if ($inicioMinimo !== null) {
+            $sql .= ' AND inicio >= ?';
+            $parametros[] = $inicioMinimo;
+            $tipos .= 's';
+        }
+
+        if ($finMaximo !== null) {
+            $sql .= ' AND fin <= ?';
+            $parametros[] = $finMaximo;
+            $tipos .= 's';
+        }
+
+        $resultado = $this->enlace->executeWrite($sql, $parametros, $tipos);
+
+        return $resultado['filas_afectadas'] === 1;
+    }
+
+    public function reprogramarHorario(
+        int $citaId,
+        int $sucursalId,
+        int $estadoActualId,
+        int $estadoReprogramadaId,
+        string $inicioAnterior,
+        string $finAnterior,
+        array $rango
+    ): bool {
+        $resultado = $this->enlace->executeWrite(
+            'UPDATE cita
+         SET inicio = ?, fin = ?, estado_id = ?
+         WHERE id = ?
+           AND sucursal_id = ?
+           AND estado_id = ?
+           AND inicio = ?
+           AND fin = ?',
+            [
+                $rango['inicio'],
+                $rango['fin'],
+                $estadoReprogramadaId,
+                $citaId,
+                $sucursalId,
+                $estadoActualId,
+                $inicioAnterior,
+                $finAnterior,
+            ],
+            'ssiiiiss'
+        );
+
+        return $resultado['filas_afectadas'] === 1;
+    }
+
+    public function reprogramarConServicio(
+        array $cita,
+        int $sucursalId,
+        int $estadoActualId,
+        int $reprogramadaId,
+        int $servicioNuevoId,
+        array $rango
+    ): void {
+        $this->enlace->enTransaccion(function () use (
+            $cita,
+            $sucursalId,
+            $estadoActualId,
+            $reprogramadaId,
+            $servicioNuevoId,
+            $rango
+        ): void {
+            $citaId = (int) $cita['id'];
+            $servicioAnteriorId = (int) $cita['servicio_id'];
+
+            $facturas = $this->enlace->executeSQL(
+                "SELECT f.id, e.nombre AS estado
+             FROM factura AS f
+             INNER JOIN estado_factura AS e ON e.id = f.estado_id
+             WHERE f.cita_id = ? AND f.sucursal_id = ?
+             FOR UPDATE",
+                [$citaId, $sucursalId],
+                'ii'
+            );
+
+            $factura = $facturas[0] ?? null;
+
+            if ($factura === null || $factura['estado'] !== 'Proforma') {
+                throw new DomainException('Solo se puede cambiar el servicio si la cita tiene una proforma abierta.');
+            }
+
+            $facturaId = (int) $factura['id'];
+            $duplicado = $this->enlace->executeSQL(
+                'SELECT servicio_id FROM factura_servicio
+             WHERE factura_id = ? AND servicio_id = ?',
+                [$facturaId, $servicioNuevoId],
+                'ii'
+            );
+
+            if ($duplicado !== []) {
+                throw new DomainException('El nuevo servicio ya está incluido en otra línea de la proforma.');
+            }
+
+            $cambioCita = $this->enlace->executeWrite(
+                'UPDATE cita
+     SET servicio_id = ?, inicio = ?, fin = ?, estado_id = ?
+     WHERE id = ? AND sucursal_id = ? AND servicio_id = ?
+       AND estado_id = ? AND inicio = ? AND fin = ?',
+                [
+                    $servicioNuevoId,
+                    $rango['inicio'],
+                    $rango['fin'],
+                    $reprogramadaId,
+                    $citaId,
+                    $sucursalId,
+                    $servicioAnteriorId,
+                    $estadoActualId,
+                    $cita['inicio'],
+                    $cita['fin'],
+                ],
+                'issiiiiiss'
+            );
+
+            if ($cambioCita['filas_afectadas'] !== 1) {
+                throw new DomainException('La reserva cambió mientras la editabas. Vuelve a abrir el detalle.');
+            }
+
+            if ($cambioCita['filas_afectadas'] !== 1) {
+                throw new DomainException('El servicio de la reserva cambió. Vuelve a abrir el detalle.');
+            }
+
+            $linea = $this->enlace->executeWrite(
+                'UPDATE factura_servicio AS fs
+             INNER JOIN servicio AS s ON s.id = ?
+             SET fs.servicio_id = s.id,
+                 fs.descripcion = s.nombre,
+                 fs.precio_unitario = s.precio
+             WHERE fs.factura_id = ? AND fs.servicio_id = ?',
+                [$servicioNuevoId, $facturaId, $servicioAnteriorId],
+                'iii'
+            );
+
+            if ($linea['filas_afectadas'] !== 1) {
+                throw new DomainException('No se encontró la línea del servicio original en la proforma.');
+            }
+
+            $this->enlace->executeWrite(
+                'UPDATE factura AS f
+             CROSS JOIN (
+                 SELECT SUM(subtotal) AS subtotal,
+                        SUM(impuesto) AS impuesto,
+                        SUM(total) AS total
+                 FROM (
+                     SELECT subtotal, impuesto, total
+                     FROM factura_servicio WHERE factura_id = ?
+                     UNION ALL
+                     SELECT subtotal, impuesto, total
+                     FROM factura_producto WHERE factura_id = ?
+                 ) AS lineas
+             ) AS importes
+             SET f.subtotal = importes.subtotal,
+                 f.impuesto = importes.impuesto,
+                 f.total = importes.total
+             WHERE f.id = ?',
+                [$facturaId, $facturaId, $facturaId],
+                'iii'
+            );
+        });
     }
 }

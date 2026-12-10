@@ -262,6 +262,108 @@ class RoutesController
             count($segmentos) <= 2 &&
             $segmentos[0] === 'factura';
 
+        if (
+            count($segmentos) === 3
+            && $segmentos[0] === 'cita'
+            && $segmentos[2] === 'confirmar'
+        ) {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                header('Allow: POST');
+                Response::json(['mensaje' => 'Método no permitido.'], 405);
+                return;
+            }
+
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para confirmar la reserva.'], 401);
+                return;
+            }
+
+            if ($usuario['rol'] !== 'Cliente') {
+                Response::json(['mensaje' => 'Solo el cliente puede confirmar su asistencia.'], 403);
+                return;
+            }
+
+            (new CitaController((int) $usuario['id']))->confirmar($segmentos[1]);
+            return;
+        }
+
+        if (
+            count($segmentos) === 3
+            && $segmentos[0] === 'cita'
+            && $segmentos[2] === 'cancelar'
+        ) {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                header('Allow: POST');
+                Response::json(['mensaje' => 'Método no permitido.'], 405);
+                return;
+            }
+
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para cancelar la reserva.'], 401);
+                return;
+            }
+
+            (new CitaController((int) $usuario['id']))->cancelar(
+                $segmentos[1],
+                $usuario
+            );
+            return;
+        }
+
+        if (
+            count($segmentos) === 3
+            && $segmentos[0] === 'cita'
+            && $segmentos[2] === 'completar'
+        ) {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                header('Allow: POST');
+                Response::json(['mensaje' => 'Método no permitido.'], 405);
+                return;
+            }
+
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para completar la reserva.'], 401);
+                return;
+            }
+
+            (new CitaController((int) $usuario['id']))->completar(
+                $segmentos[1],
+                $usuario
+            );
+            return;
+        }
+
+        if (
+            count($segmentos) === 3
+            && $segmentos[0] === 'cita'
+            && $segmentos[2] === 'reprogramar'
+        ) {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                header('Allow: POST');
+                Response::json(['mensaje' => 'Método no permitido.'], 405);
+                return;
+            }
+
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para reprogramar la reserva'], 401);
+                return;
+            }
+
+            (new CitaController((int) $usuario['id']))->reprogramar(
+                $segmentos[1],
+                $usuario
+            );
+            return;
+        }
+
         $esCita =
             count($segmentos) >= 1 &&
             count($segmentos) <= 2 &&
@@ -274,6 +376,63 @@ class RoutesController
 
             if ($usuario === null) {
                 Response::json(['mensaje' => 'Inicia sesión para acceder a citas.'], 401);
+                return;
+            }
+
+            $esListadoCita = count($segmentos) === 1;
+            $esDetalleCita = count($segmentos) === 2
+                && !in_array($segmentos[1], ['contexto', 'disponibilidad'], true);
+
+            if (
+                $_SERVER['REQUEST_METHOD'] === 'GET'
+                && ($esListadoCita || $esDetalleCita)
+            ) {
+                $rol = $usuario['rol'];
+
+                if (
+                    !in_array($rol, ['Cliente', 'Encargado', 'Administrador'], true)
+                    || ($rol === 'Encargado' && empty($usuario['sucursal_id']))
+                ) {
+                    Response::json(['mensaje' => 'No tienes permiso para consultar reservas.'], 403);
+                    return;
+                }
+
+                $controladorConsulta = new CitaController((int) $usuario['id']);
+
+                if ($esListadoCita) {
+                    $controladorConsulta->listar($rol);
+                } else {
+                    $controladorConsulta->detalle($segmentos[1], $rol);
+                }
+
+                return;
+            }
+
+            if (
+                $_SERVER['REQUEST_METHOD'] === 'GET'
+                && ($segmentos[1] ?? null) === 'contexto'
+                && $usuario['rol'] === 'Cliente'
+            ) {
+                $controladorCliente = new CitaController((int) $usuario['id']);
+                $controladorCliente->contextoReservaCliente();
+                return;
+            }
+
+            if (
+                $_SERVER['REQUEST_METHOD'] === 'GET'
+                && ($segmentos[1] ?? null) === 'disponibilidad'
+                && $usuario['rol'] === 'Cliente'
+            ) {
+                (new CitaController((int) $usuario['id']))->disponibilidad('Cliente');
+                return;
+            }
+
+            if (
+                $_SERVER['REQUEST_METHOD'] === 'POST'
+                && count($segmentos) === 1
+                && $usuario['rol'] === 'Cliente'
+            ) {
+                (new CitaController((int) $usuario['id']))->registrarReserva('Cliente');
                 return;
             }
 
@@ -505,12 +664,6 @@ class RoutesController
             if (($segmentos[1] ?? null) === 'disponibilidad') {
                 $controlador->disponibilidad();
                 return;
-            }
-
-            if (count($segmentos) === 1) {
-                $controlador->listar();
-            } else {
-                $controlador->detalle($segmentos[1]);
             }
         }
     }

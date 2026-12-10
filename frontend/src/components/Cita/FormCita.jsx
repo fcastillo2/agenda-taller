@@ -8,9 +8,10 @@ import {
   Button,
   Chip,
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useContext } from "react";
 import CitaService from "../../services/CitaService";
 import { Link } from "react-router-dom";
+import { SesionContext } from "../../context/SesionContext";
 
 const horasDisponibles = Array.from({ length: 48 }, (_, indice) => {
   const hora = String(Math.floor(indice / 2)).padStart(2, "0");
@@ -39,6 +40,13 @@ export function FormCita() {
   const [guardando, setGuardando] = useState(false);
   const [registro, setRegistro] = useState(null);
 
+  const { usuarioSesion, consultandoSesion } = useContext(SesionContext);
+  const esCliente = usuarioSesion?.rol === "Cliente";
+
+  const [sucursales, setSucursales] = useState([]);
+  const [sucursalId, setSucursalId] = useState("");
+  const [datosCargados, setDatosCargados] = useState(false);
+
   useEffect(() => {
     const controlador = new AbortController();
     const { signal } = controlador;
@@ -47,17 +55,19 @@ export function FormCita() {
       .then(({ data }) => {
         if (signal.aborted) return;
 
-        setContexto(data.contexto);
-        setClientes(data.clientes);
+        setContexto(data.contexto ?? null);
+        setClientes(data.clientes ?? []);
+        setSucursales(data.sucursales ?? []);
         setServicios(data.servicios);
         setEstadoInicial(data.estado_inicial);
+        setDatosCargados(true);
       })
       .catch((fallo) => {
         if (signal.aborted) return;
 
         setError(
           fallo.response?.data?.mensaje ??
-            "No se pudieron cargar los datos del encargado.",
+            "No se pudieron cargar los datos de la reserva.",
         );
       });
 
@@ -90,6 +100,7 @@ export function FormCita() {
         fecha,
         horaInicio,
         servicioId,
+        esCliente ? sucursalId : null,
       );
 
       setResultado({
@@ -120,7 +131,7 @@ export function FormCita() {
     if (guardando || verificando || registro) return;
 
     if (
-      !clienteId ||
+      (esCliente ? !sucursalId : !clienteId) ||
       !servicioId ||
       !fecha ||
       !horaFin ||
@@ -138,7 +149,9 @@ export function FormCita() {
 
     try {
       const { data } = await CitaService.registrarReserva({
-        cliente_id: clienteId,
+        ...(esCliente
+          ? { sucursal_id: sucursalId }
+          : { cliente_id: clienteId }),
         servicio_id: servicioId,
         fecha,
         hora_inicio: horaInicio,
@@ -157,6 +170,19 @@ export function FormCita() {
     }
   }
 
+  if (consultandoSesion) {
+    return <Typography role="status">Consultando sesión…</Typography>;
+  }
+
+  if (
+    !esCliente &&
+    !(usuarioSesion?.rol === "Encargado" && usuarioSesion.sucursal_id)
+  ) {
+    return (
+      <Alert severity="error">No tienes permiso para registrar reservas.</Alert>
+    );
+  }
+
   return (
     <Box sx={{ p: 3 }}>
       <Typography variant="h4" component="h1">
@@ -165,23 +191,27 @@ export function FormCita() {
 
       {error && <Alert severity="error">{error}</Alert>}
 
-      {!contexto && !error && (
-        <Typography role="status">Cargando datos del encargado…</Typography>
+      {!datosCargados && !error && (
+        <Typography role="status">Cargando datos de la reserva…</Typography>
       )}
 
-      {contexto && (
+      {datosCargados && (
         <Stack
           component="form"
           onSubmit={guardarReserva}
           spacing={0.5}
           sx={{ mt: 2 }}
         >
-          <Typography>
-            <strong>Encargado:</strong> {contexto.encargado_nombre}
-          </Typography>
-          <Typography>
-            <strong>Sucursal:</strong> {contexto.sucursal_nombre}
-          </Typography>
+          {!esCliente && contexto && (
+            <>
+              <Typography>
+                <strong>Encargado:</strong> {contexto.encargado_nombre}
+              </Typography>
+              <Typography>
+                <strong>Sucursal:</strong> {contexto.sucursal_nombre}
+              </Typography>
+            </>
+          )}
           {estadoInicial && (
             <Typography component="div">
               <strong>Estado inicial:</strong>{" "}
@@ -193,21 +223,40 @@ export function FormCita() {
             </Typography>
           )}
 
-          <TextField
-            select
-            label="Cliente"
-            value={clienteId}
-            onChange={(evento) => setClienteId(evento.target.value)}
-            helperText={
-              cliente ? `Correo: ${cliente.correo}` : "Selecciona un cliente"
-            }
-          >
-            {clientes.map((item) => (
-              <MenuItem key={item.id} value={String(item.id)}>
-                {item.nombre}
-              </MenuItem>
-            ))}
-          </TextField>
+          {esCliente ? (
+            <TextField
+              select
+              label="Sucursal"
+              value={sucursalId}
+              disabled={verificando || guardando || Boolean(registro)}
+              onChange={(evento) => {
+                setSucursalId(evento.target.value);
+                setResultado(null);
+              }}
+            >
+              {sucursales.map((item) => (
+                <MenuItem key={item.id} value={String(item.id)}>
+                  {item.nombre}
+                </MenuItem>
+              ))}
+            </TextField>
+          ) : (
+            <TextField
+              select
+              label="Cliente"
+              value={clienteId}
+              onChange={(evento) => setClienteId(evento.target.value)}
+              helperText={
+                cliente ? `Correo: ${cliente.correo}` : "Selecciona un cliente"
+              }
+            >
+              {clientes.map((item) => (
+                <MenuItem key={item.id} value={String(item.id)}>
+                  {item.nombre}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
 
           <TextField
             select
@@ -272,7 +321,9 @@ export function FormCita() {
             type="button"
             variant="outlined"
             onClick={verificarDisponibilidad}
-            disabled={!fecha || !horaFin || verificando}
+            disabled={
+              !fecha || !horaFin || verificando || (esCliente && !sucursalId)
+            }
           >
             {verificando ? "Verificando…" : "Verificar disponibilidad"}
           </Button>
@@ -309,9 +360,17 @@ export function FormCita() {
           {registro && (
             <Alert severity="success">
               Reserva y proforma registradas.
-              <Button component={Link} to={`/factura/${registro.proforma_id}`}>
-                Ver proforma
+              <Button component={Link} to={`/cita/${registro.cita_id}`}>
+                Ver reserva
               </Button>
+              {!esCliente && (
+                <Button
+                  component={Link}
+                  to={`/factura/${registro.proforma_id}`}
+                >
+                  Ver proforma
+                </Button>
+              )}
             </Alert>
           )}
         </Stack>

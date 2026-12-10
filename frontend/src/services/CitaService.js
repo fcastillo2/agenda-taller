@@ -15,14 +15,34 @@ class CitaService {
     return axios.get(`${BASE_URL}/${encodeURIComponent(id)}`, { signal });
   }
 
-  consultarDisponibilidad(fecha, horaInicio, servicioId) {
+  consultarDisponibilidad(fecha, horaInicio, servicioId, sucursalId = null) {
     return axios.get(`${BASE_URL}/disponibilidad`, {
       params: {
         fecha,
         hora_inicio: horaInicio,
         servicio_id: servicioId,
+        ...(sucursalId ? { sucursal_id: sucursalId } : {}),
       },
     });
+  }
+
+  confirmarCita(id) {
+    return axios.post(`${BASE_URL}/${encodeURIComponent(id)}/confirmar`);
+  }
+
+  cancelarCita(id) {
+    return axios.post(`${BASE_URL}/${encodeURIComponent(id)}/cancelar`);
+  }
+
+  completarCita(id) {
+    return axios.post(`${BASE_URL}/${encodeURIComponent(id)}/completar`);
+  }
+
+  reprogramarCita(id, datos) {
+    return axios.post(
+      `${BASE_URL}/${encodeURIComponent(id)}/reprogramar`,
+      datos,
+    );
   }
 
   registrarReserva(datos) {

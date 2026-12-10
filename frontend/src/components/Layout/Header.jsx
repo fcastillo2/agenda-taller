@@ -53,7 +53,16 @@ export default function Header() {
     usuarioSesion?.rol === "Encargado" && Boolean(usuarioSesion.sucursal_id);
 
   const opcionesVisibles = navItems.filter((item) => {
-    if (item.link === "/cita" || item.link === "/factura") {
+    if (item.link === "/cita") {
+      return (
+        usuarioSesion?.rol === "Cliente" ||
+        usuarioSesion?.rol === "Administrador" ||
+        (usuarioSesion?.rol === "Encargado" &&
+          Boolean(usuarioSesion.sucursal_id))
+      );
+    }
+
+    if (item.link === "/factura") {
       return puedeVerGestion;
     }
 

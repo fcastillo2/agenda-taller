@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useContext } from "react";
 import { Link } from "react-router-dom";
+import { SesionContext } from "../../context/SesionContext";
 import {
   Alert,
   Box,
@@ -37,6 +38,11 @@ export function ListCitas() {
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [clienteFiltro, setClienteFiltro] = useState("");
+  const { usuarioSesion } = useContext(SesionContext);
+
+  const puedeRegistrarReserva =
+    usuarioSesion?.rol === "Cliente" ||
+    (usuarioSesion?.rol === "Encargado" && Boolean(usuarioSesion.sucursal_id));
 
   useEffect(() => {
     const controlador = new AbortController();
@@ -94,11 +100,13 @@ export function ListCitas() {
         Historial de reservas
       </Typography>
 
-      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
-        <Button component={Link} to="/cita/crear" variant="contained">
-          Registrar reserva
-        </Button>
-      </Box>
+      {puedeRegistrarReserva && (
+        <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
+          <Button component={Link} to="/cita/crear" variant="contained">
+            Registrar reserva
+          </Button>
+        </Box>
+      )}
 
       <TextField
         label="Filtrar por fecha"
