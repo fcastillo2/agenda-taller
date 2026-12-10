@@ -70,11 +70,43 @@ class FacturaModel
         );
     }
 
+    public function listarPorCliente(int $clienteId): array
+    {
+        $sql = "
+            SELECT
+                f.id,
+                f.numero,
+                f.fecha,
+                cliente.nombre AS cliente,
+                f.total,
+                e.nombre AS estado
+            FROM factura AS f
+
+            INNER JOIN usuario AS cliente
+                ON cliente.id = f.cliente_id
+
+
+            INNER JOIN estado_factura AS e
+                ON e.id = f.estado_id
+
+            WHERE f.cliente_id = ?
+            ORDER BY f.fecha DESC, f.id DESC
+        ";
+
+        return $this->enlace->executeSQL(
+            $sql,
+            [$clienteId],
+            'i'
+        );
+    }
+
+
     public function obtenerPorId(
         int $facturaId,
-        int $sucursalId
+        int $alcanceId,
+        bool $porCliente = false
     ): ?array {
-        // Consultar el encabezado y comprobar la sucursal.
+        $columnaAlcance = $porCliente ? 'f.cliente_id' : 'f.sucursal_id';
         $sql = "
         SELECT
             f.id,
@@ -109,12 +141,12 @@ class FacturaModel
             ON s.id = f.sucursal_id
 
         WHERE f.id = ?
-            AND f.sucursal_id = ?
+            AND {$columnaAlcance} = ?
     ";
 
         $filas = $this->enlace->executeSQL(
             $sql,
-            [$facturaId, $sucursalId],
+            [$facturaId, $alcanceId],
             'ii'
         );
 
@@ -165,6 +197,9 @@ class FacturaModel
 
         return $factura;
     }
+
+
+
 
     public function completarProforma(
         int $facturaId,
@@ -330,5 +365,43 @@ class FacturaModel
 
             return $facturaId;
         });
+    }
+
+    public function resumenVentas(): array
+    {
+        $productos = $this->enlace->executeSQL(
+            "SELECT p.id, p.nombre, SUM(d.cantidad) AS unidades
+         FROM factura_producto AS d
+         INNER JOIN factura AS f ON f.id = d.factura_id
+         INNER JOIN estado_factura AS e ON e.id = f.estado_id
+         INNER JOIN producto AS p ON p.id = d.producto_id
+         WHERE e.nombre = 'Completada'
+         GROUP BY p.id, p.nombre
+         ORDER BY unidades DESC, p.id ASC
+         LIMIT 3"
+        );
+
+        $servicios = $this->enlace->executeSQL(
+            "SELECT s.id, s.nombre, SUM(d.cantidad) AS unidades
+         FROM factura_servicio AS d
+         INNER JOIN factura AS f ON f.id = d.factura_id
+         INNER JOIN estado_factura AS e ON e.id = f.estado_id
+         INNER JOIN servicio AS s ON s.id = d.servicio_id
+         WHERE e.nombre = 'Completada'
+         GROUP BY s.id, s.nombre
+         ORDER BY unidades DESC, s.id ASC
+         LIMIT 3"
+        );
+
+        $formatear = static fn(array $fila): array => [
+            'id' => (int) $fila['id'],
+            'nombre' => $fila['nombre'],
+            'unidades' => (int) $fila['unidades'],
+        ];
+
+        return [
+            'productos' => array_map($formatear, $productos),
+            'servicios' => array_map($formatear, $servicios),
+        ];
     }
 }

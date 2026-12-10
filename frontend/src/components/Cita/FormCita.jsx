@@ -363,7 +363,7 @@ export function FormCita() {
               <Button component={Link} to={`/cita/${registro.cita_id}`}>
                 Ver reserva
               </Button>
-              {!esCliente && (
+              {registro.proforma_id && (
                 <Button
                   component={Link}
                   to={`/factura/${registro.proforma_id}`}

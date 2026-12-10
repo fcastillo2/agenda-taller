@@ -739,4 +739,35 @@ class CitaModel
             );
         });
     }
+
+    public function contarHoyPorSucursal(string $inicio, string $fin): array
+    {
+        return $this->enlace->executeSQL(
+            'SELECT s.id, s.nombre, COUNT(c.id) AS cantidad
+         FROM sucursal AS s
+         LEFT JOIN cita AS c
+           ON c.sucursal_id = s.id
+          AND c.inicio >= ?
+          AND c.inicio < ?
+         GROUP BY s.id, s.nombre
+         ORDER BY s.nombre, s.id',
+            [$inicio, $fin],
+            'ss'
+        );
+    }
+
+    public function contarPorEstadoEnSucursal(int $sucursalId): array
+    {
+        return $this->enlace->executeSQL(
+            'SELECT e.id, e.nombre, e.color, COUNT(c.id) AS cantidad
+         FROM estado_cita AS e
+         LEFT JOIN cita AS c
+           ON c.estado_id = e.id
+          AND c.sucursal_id = ?
+         GROUP BY e.id, e.nombre, e.color
+         ORDER BY e.id',
+            [$sucursalId],
+            'i'
+        );
+    }
 }

@@ -24,6 +24,7 @@ const navItems = [
   { name: "Servicios", link: "/servicio", roles: null },
   { name: "Sucursales", link: "/sucursal", roles: null },
   { name: "Horarios y bloqueos", link: "/agenda", roles: null },
+  { name: "Usuarios", link: "/usuarios", roles: null },
 ];
 
 const userItems = [
@@ -62,16 +63,22 @@ export default function Header() {
       );
     }
 
-    if (item.link === "/factura") {
-      return puedeVerGestion;
-    }
-
     if (item.link === "/agenda") {
       return esAdministrador || puedeVerGestion;
     }
 
     if (item.link === "/sucursal") {
       return esAdministrador;
+    }
+
+    if (item.link === "/usuarios") {
+      return esAdministrador;
+    }
+
+    if (item.link === "/factura") {
+      return (
+        usuarioSesion?.rol === "Cliente" || esAdministrador || puedeVerGestion
+      );
     }
 
     return (

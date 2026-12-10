@@ -29,15 +29,21 @@ class AgendaController
         if ($tipo === null) {
             $horarios = $modelo->consultar('horario', $sucursalId);
             $bloqueos = $modelo->consultar('bloqueo', $sucursalId);
+            $semanas = $modelo->disponibilidadSemanal($sucursalId, $horarios, $bloqueos);
+
+            $zona = new DateTimeZone('America/Costa_Rica');
+            $inicioCalendario = new DateTimeImmutable($semanas[0][0]['fecha'], $zona);
+            $finCalendario = $inicioCalendario->modify('+2 weeks');
 
             Response::json([
                 'sucursal' => $sede,
                 'horarios' => $horarios,
                 'bloqueos' => $bloqueos,
-                'semanas' => $modelo->disponibilidadSemanal(
+                'semanas' => $semanas,
+                'citas' => $modelo->citasParaCalendario(
                     $sucursalId,
-                    $horarios,
-                    $bloqueos
+                    $inicioCalendario->format('Y-m-d H:i:s'),
+                    $finCalendario->format('Y-m-d H:i:s')
                 ),
             ]);
             return;

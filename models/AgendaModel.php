@@ -219,4 +219,26 @@ class AgendaModel
 
         return $semanas;
     }
+
+    public function citasParaCalendario(
+        int $sucursalId,
+        string $inicio,
+        string $fin
+    ): array {
+        return $this->enlace->executeSQL(
+            'SELECT c.id, c.inicio, c.fin,
+                s.nombre AS servicio,
+                e.nombre AS estado,
+                e.color AS estado_color
+         FROM cita AS c
+         INNER JOIN servicio AS s ON s.id = c.servicio_id
+         INNER JOIN estado_cita AS e ON e.id = c.estado_id
+         WHERE c.sucursal_id = ?
+           AND c.inicio < ?
+           AND c.fin > ?
+         ORDER BY c.inicio, c.id',
+            [$sucursalId, $fin, $inicio],
+            'iss'
+        );
+    }
 }

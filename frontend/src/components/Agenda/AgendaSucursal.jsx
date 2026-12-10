@@ -20,7 +20,7 @@ import {
 import { SesionContext } from "../../context/SesionContext";
 import PropTypes from "prop-types";
 import AgendaService from "../../services/AgendaService";
-
+import { CalendarioSucursal } from "./CalendarioSucursal";
 
 function formatearFecha(fecha) {
   const [anio, mes, dia] = fecha.split("-");
@@ -162,6 +162,7 @@ export function AgendaSucursal() {
 
       {data && !registroId && (
         <>
+          <CalendarioSucursal key={sucursalId} data={data} />
           <Box>
             <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
               Horas de apertura — {data.sucursal.nombre}

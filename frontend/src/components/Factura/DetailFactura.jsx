@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useContext } from "react";
 import {
   Link,
   useParams,
@@ -20,6 +20,8 @@ import {
   Typography,
 } from "@mui/material";
 import FacturaService from "../../services/FacturaService";
+import "./DetailFactura.css";
+import { SesionContext } from "../../context/SesionContext";
 
 const formatoPrecio = new Intl.NumberFormat("es-CR", {
   style: "currency",
@@ -58,6 +60,11 @@ export function DetailFactura() {
   const [parametros] = useSearchParams();
   const sucursalId = parametros.get("sucursal_id");
 
+  const { usuarioSesion } = useContext(SesionContext);
+
+  const [enviandoCorreo, setEnviandoCorreo] = useState(false);
+  const [avisoCorreo, setAvisoCorreo] = useState(null);
+
   useEffect(() => {
     const controlador = new AbortController();
 
@@ -88,6 +95,26 @@ export function DetailFactura() {
     return () => controlador.abort();
   }, [id, sucursalId]);
 
+  async function enviarComprobante() {
+    if (enviandoCorreo) return;
+
+    setAvisoCorreo(null);
+    setEnviandoCorreo(true);
+
+    try {
+      const { data } = await FacturaService.enviarCorreo(id, sucursalId);
+      setAvisoCorreo({ tipo: "success", mensaje: data.mensaje });
+    } catch (fallo) {
+      setAvisoCorreo({
+        tipo: "error",
+        mensaje:
+          fallo.response?.data?.mensaje ?? "No se pudo enviar el comprobante.",
+      });
+    } finally {
+      setEnviandoCorreo(false);
+    }
+  }
+
   return (
     <Box sx={{ py: 3 }}>
       <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
@@ -101,11 +128,57 @@ export function DetailFactura() {
         >
           Volver al historial
         </Button>
+
+        {factura && loaded && !error && (
+          <Button
+            type="button"
+            variant="contained"
+            onClick={() => window.print()}
+            sx={{ ml: 1 }}
+          >
+            {factura.estado === "Completada"
+              ? "Imprimir factura"
+              : "Imprimir proforma"}
+          </Button>
+        )}
+
+        {factura && loaded && !error && (
+          <Button
+            component="a"
+            variant="outlined"
+            href={`/api/factura/${encodeURIComponent(id)}?${new URLSearchParams(
+              {
+                formato: "pdf",
+                ...(sucursalId ? { sucursal_id: sucursalId } : {}),
+              },
+            )}`}
+            sx={{ ml: 1 }}
+          >
+            Descargar PDF
+          </Button>
+        )}
+
+        {factura?.estado === "Completada" &&
+          ["Administrador", "Encargado"].includes(usuarioSesion?.rol) && (
+            <Button
+              variant="outlined"
+              onClick={enviarComprobante}
+              disabled={enviandoCorreo}
+            >
+              {enviandoCorreo ? "Enviando…" : "Enviar factura por correo"}
+            </Button>
+          )}
       </Box>
 
       {avisoGuardado && (
         <Alert severity="success" sx={{ mb: 2 }}>
           {avisoGuardado}
+        </Alert>
+      )}
+
+      {avisoCorreo && (
+        <Alert severity={avisoCorreo.tipo} sx={{ mb: 2 }}>
+          {avisoCorreo.mensaje}
         </Alert>
       )}
 
@@ -115,6 +188,7 @@ export function DetailFactura() {
         <Alert severity="error">{error}</Alert>
       ) : factura ? (
         <Paper
+          className="comprobante-impresion"
           component="article"
           variant="outlined"
           sx={{ p: { xs: 2, md: 4 }, maxWidth: 1100, mx: "auto" }}
@@ -147,7 +221,7 @@ export function DetailFactura() {
 
             <Box>
               <Typography variant="h5" component="h1">
-                {factura.estado === "Proforma" ? "Proforma" : "Factura"}
+                {factura.estado === "Completada" ? "Factura" : "Proforma"}
               </Typography>
               <Typography variant="body2">
                 <strong>Número:</strong> {factura.numero}

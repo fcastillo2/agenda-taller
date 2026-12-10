@@ -53,6 +53,11 @@ class FacturaController
             return;
         }
 
+        if (($_GET['formato'] ?? null) === 'pdf') {
+            FacturaPdf::descargar($factura);
+            return;
+        }
+
         Response::json([
             'factura' => $factura,
         ]);

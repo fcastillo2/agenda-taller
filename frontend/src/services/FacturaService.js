@@ -37,6 +37,12 @@ class FacturaService {
       },
     );
   }
+
+  enviarCorreo(id, sucursalId = null) {
+    return axios.post(`${BASE_URL}/${encodeURIComponent(id)}/correo`, null, {
+      params: sucursalId ? { sucursal_id: sucursalId } : undefined,
+    });
+  }
 }
 
 export default new FacturaService();

@@ -30,6 +30,11 @@ try {
     require_once __DIR__ . '/models/UsuarioModel.php';
     require_once __DIR__ . '/controllers/AuthController.php';
 
+    require_once __DIR__ . '/vendor/autoload.php';
+    require_once __DIR__ . '/controllers/core/FacturaPdf.php';
+
+    require_once __DIR__ . '/controllers/core/FacturaCorreo.php';
+
     // Procesar la ruta solicitada.
     $rutas = new RoutesController();
     $rutas->ejecutar();

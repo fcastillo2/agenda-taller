@@ -32,6 +32,7 @@ import { FormAgenda } from "./components/Agenda/FormAgenda";
 import { FormCita } from "./components/Cita/FormCita";
 import { FormFactura } from "./components/Factura/FormFactura";
 import { SesionProvider } from "./context/SesionProvider";
+import { ListUsuarios } from "./components/User/ListUsuarios.jsx";
 
 const rutas = createBrowserRouter([
   {
@@ -110,6 +111,7 @@ const rutas = createBrowserRouter([
         path: "/user/create",
         element: <Signup />,
       },
+      { path: "/usuarios", element: <ListUsuarios /> },
       {
         path: "/unauthorized",
         element: <Unauthorized />,

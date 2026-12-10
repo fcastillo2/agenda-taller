@@ -36,6 +36,8 @@ export function FormFactura() {
   const [datosRegistro, setDatosRegistro] = useState(null);
   const [clienteId, setClienteId] = useState("");
   const [errorCantidad, setErrorCantidad] = useState(null);
+  const [metodoPago, setMetodoPago] = useState("");
+  const [montoRecibido, setMontoRecibido] = useState("");
 
   const [parametros] = useSearchParams();
   const sucursalId = parametros.get("sucursal_id");
@@ -214,8 +216,19 @@ export function FormFactura() {
     { subtotal: 0, impuesto: 0, total: 0 },
   );
 
+  const esEfectivo = metodoPago === "Efectivo";
+  const recibidoCentimos = Math.round(Number(montoRecibido) * 100);
+
+  const efectivoSuficiente =
+    montoRecibido.trim() !== "" &&
+    Number.isSafeInteger(recibidoCentimos) &&
+    recibidoCentimos >= totales.total;
+
+  const pagoValido =
+    metodoPago === "Tarjeta" || (esEfectivo && efectivoSuficiente);
+
   async function completarFactura() {
-    if (guardando) return;
+    if (guardando || !pagoValido) return;
 
     setErrorGuardado("");
 
@@ -492,12 +505,56 @@ export function FormFactura() {
             </Alert>
           )}
 
+          <Box
+            sx={{ display: "grid", gap: 2, maxWidth: 320, ml: "auto", mt: 2 }}
+          >
+            <TextField
+              select
+              label="Método de pago"
+              value={metodoPago}
+              onChange={(evento) => {
+                setMetodoPago(evento.target.value);
+                setMontoRecibido("");
+              }}
+              disabled={guardando}
+            >
+              <MenuItem value="Efectivo">Efectivo</MenuItem>
+              <MenuItem value="Tarjeta">Tarjeta</MenuItem>
+            </TextField>
+
+            {esEfectivo && (
+              <>
+                <TextField
+                  label="Monto recibido (₡)"
+                  type="number"
+                  value={montoRecibido}
+                  onChange={(evento) => setMontoRecibido(evento.target.value)}
+                  disabled={guardando}
+                  error={montoRecibido !== "" && !efectivoSuficiente}
+                  helperText={
+                    montoRecibido !== "" && !efectivoSuficiente
+                      ? "El monto recibido debe cubrir el total."
+                      : undefined
+                  }
+                  slotProps={{ htmlInput: { min: 0, step: "0.01" } }}
+                />
+
+                {efectivoSuficiente && (
+                  <Typography>
+                    Vuelto:{" "}
+                    {moneda.format((recibidoCentimos - totales.total) / 100)}
+                  </Typography>
+                )}
+              </>
+            )}
+          </Box>
+
           <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 2 }}>
             <Button
               type="button"
               variant="contained"
               onClick={completarFactura}
-              disabled={guardando}
+              disabled={guardando || !pagoValido}
             >
               {guardando
                 ? "Guardando…"

@@ -45,10 +45,16 @@ export function ListFacturas() {
   const [clienteFiltro, setClienteFiltro] = useState("");
   const { usuarioSesion, consultandoSesion } = useContext(SesionContext);
   const esAdministrador = usuarioSesion?.rol === "Administrador";
+  const esCliente = usuarioSesion?.rol === "Cliente";
   const [parametros, setParametros] = useSearchParams();
   const sucursalId = parametros.get("sucursal_id") ?? "";
+
   const [sucursales, setSucursales] = useState([]);
   const [errorSucursales, setErrorSucursales] = useState("");
+
+  const puedeGestionarFacturas =
+    (esAdministrador && Boolean(sucursalId)) ||
+    (usuarioSesion?.rol === "Encargado" && Boolean(usuarioSesion.sucursal_id));
 
   const consultaSucursal =
     esAdministrador && sucursalId
@@ -138,7 +144,7 @@ export function ListFacturas() {
   return (
     <Box sx={{ py: 3 }}>
       <Typography variant="h4" component="h1" sx={{ mb: 3 }}>
-        Historial de proformas
+        {esCliente ? "Mis proformas y facturas" : "Historial de proformas"}
       </Typography>
 
       {esAdministrador && (
@@ -244,17 +250,18 @@ export function ListFacturas() {
                       {factura.numero}
                     </Button>
 
-                    {factura.estado === "Proforma" && (
-                      <Button
-                        component={Link}
-                        to={`/factura/${factura.id}/facturar`}
-                        variant="outlined"
-                        size="small"
-                        sx={{ ml: 1 }}
-                      >
-                        Facturar
-                      </Button>
-                    )}
+                    {puedeGestionarFacturas &&
+                      factura.estado === "Proforma" && (
+                        <Button
+                          component={Link}
+                          to={`/factura/${factura.id}/facturar`}
+                          variant="outlined"
+                          size="small"
+                          sx={{ ml: 1 }}
+                        >
+                          Facturar
+                        </Button>
+                      )}
                   </TableCell>
 
                   <TableCell sx={{ whiteSpace: "nowrap" }}>

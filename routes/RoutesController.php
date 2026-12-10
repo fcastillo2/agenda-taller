@@ -82,6 +82,160 @@ class RoutesController
             }
         }
 
+        if ($segmentos === ['registro']) {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                header('Allow: POST');
+                Response::json(['mensaje' => 'Método no permitido.'], 405);
+                return;
+            }
+
+            (new AuthController())->registrar();
+            return;
+        }
+
+        if ($segmentos === ['dashboard', 'ventas']) {
+            if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+                header('Allow: GET');
+                Response::json(['mensaje' => 'Método no permitido.'], 405);
+                return;
+            }
+
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para consultar el tablero.'], 401);
+                return;
+            }
+
+            if ($usuario['rol'] !== 'Administrador') {
+                Response::json(['mensaje' => 'Este tablero es exclusivo del administrador.'], 403);
+                return;
+            }
+
+            Response::json((new FacturaModel())->resumenVentas());
+            return;
+        }
+
+        if (
+            ($segmentos[0] ?? null) === 'usuarios'
+            && (
+                $segmentos === ['usuarios', 'encargados']
+                || (count($segmentos) === 3 && $segmentos[2] === 'rol')
+            )
+        ) {
+            $esCrearEncargado = $segmentos === ['usuarios', 'encargados'];
+            $metodo = $esCrearEncargado ? 'POST' : 'PATCH';
+
+            if ($_SERVER['REQUEST_METHOD'] !== $metodo) {
+                header('Allow: ' . $metodo);
+                Response::json(['mensaje' => 'Método no permitido.'], 405);
+                return;
+            }
+
+            $auth = new AuthController();
+            $usuario = $auth->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para continuar.'], 401);
+                return;
+            }
+
+            if ($usuario['rol'] !== 'Administrador') {
+                Response::json(['mensaje' => 'No tienes permiso para gestionar usuarios.'], 403);
+                return;
+            }
+
+            if ($esCrearEncargado) {
+                $auth->registrar('Encargado');
+                return;
+            }
+
+            $usuarioId = filter_var(
+                $segmentos[1],
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+            $datos = json_decode(file_get_contents('php://input'));
+
+            if (!$datos instanceof stdClass) {
+                Response::json(['mensaje' => 'Se esperaba un objeto JSON.'], 400);
+                return;
+            }
+
+            $rol = $datos->rol ?? null;
+
+            if ($usuarioId === false || !in_array($rol, ['Cliente', 'Encargado'], true)) {
+                Response::json(['mensaje' => 'Indica un usuario y un rol válidos.'], 422);
+                return;
+            }
+
+            if (!(new UsuarioModel())->cambiarRolAdministrado($usuarioId, $rol)) {
+                Response::json(['mensaje' => 'No se pudo cambiar el rol. Revisa el usuario y su rol actual.'], 409);
+                return;
+            }
+
+            Response::json(['mensaje' => 'Rol actualizado.']);
+            return;
+        }
+
+
+        $esDashboardCitas = $segmentos === ['dashboard', 'citas'];
+        $esListadoUsuarios = $segmentos === ['usuarios'];
+
+        if ($esDashboardCitas || $esListadoUsuarios) {
+            if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+                header('Allow: GET');
+                Response::json(['mensaje' => 'Método no permitido.'], 405);
+                return;
+            }
+
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para continuar.'], 401);
+                return;
+            }
+
+            $rol = $usuario['rol'];
+
+            if ($esListadoUsuarios) {
+                if ($rol !== 'Administrador') {
+                    Response::json(['mensaje' => 'No tienes permiso para consultar usuarios.'], 403);
+                    return;
+                }
+
+                Response::json([
+                    'usuarios' => (new UsuarioModel())->listarParaAdministracion(),
+                ]);
+                return;
+            }
+
+            if ($rol === 'Administrador') {
+                $zona = new DateTimeZone('America/Costa_Rica');
+                $hoy = new DateTimeImmutable('today', $zona);
+
+                $filas = (new CitaModel())->contarHoyPorSucursal(
+                    $hoy->format('Y-m-d H:i:s'),
+                    $hoy->modify('+1 day')->format('Y-m-d H:i:s')
+                );
+            } elseif ($rol === 'Encargado' && !empty($usuario['sucursal_id'])) {
+                $filas = (new CitaModel())->contarPorEstadoEnSucursal(
+                    (int) $usuario['sucursal_id']
+                );
+            } else {
+                Response::json(['mensaje' => 'No tienes permiso para consultar el tablero.'], 403);
+                return;
+            }
+
+            $indicadores = array_map(static function (array $fila): array {
+                $fila['cantidad'] = (int) $fila['cantidad'];
+                return $fila;
+            }, $filas);
+
+            Response::json(['indicadores' => $indicadores]);
+            return;
+        }
+
 
         if (
             count($segmentos) === 1 &&
@@ -256,6 +410,77 @@ class RoutesController
             count($segmentos) >= 1 &&
             count($segmentos) <= 2 &&
             $segmentos[0] === 'producto';
+
+        if (
+            count($segmentos) === 3
+            && $segmentos[0] === 'factura'
+            && $segmentos[2] === 'correo'
+        ) {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                header('Allow: POST');
+                Response::json(['mensaje' => 'Método no permitido.'], 405);
+                return;
+            }
+
+            $usuario = (new AuthController())->usuarioActual();
+
+            if ($usuario === null) {
+                Response::json(['mensaje' => 'Inicia sesión para enviar la factura.'], 401);
+                return;
+            }
+
+            try {
+                $sucursalId = $this->resolverSucursalGestion(
+                    $usuario,
+                    $_GET['sucursal_id'] ?? null
+                );
+            } catch (InvalidArgumentException $error) {
+                Response::json(['mensaje' => $error->getMessage()], 422);
+                return;
+            } catch (DomainException $error) {
+                Response::json(['mensaje' => $error->getMessage()], 403);
+                return;
+            }
+
+            $id = filter_var(
+                $segmentos[1],
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+
+            if ($id === false) {
+                Response::json(['mensaje' => 'El ID de la factura no es válido.'], 422);
+                return;
+            }
+
+            $factura = (new FacturaModel())->obtenerPorId($id, $sucursalId);
+
+            if ($factura === null) {
+                Response::json(['mensaje' => 'Factura no encontrada.'], 404);
+                return;
+            }
+
+            if ($factura['estado'] !== 'Completada') {
+                Response::json(['mensaje' => 'Solo se pueden enviar facturas completadas.'], 409);
+                return;
+            }
+
+            if (!filter_var($factura['cliente_correo'] ?? null, FILTER_VALIDATE_EMAIL)) {
+                Response::json(['mensaje' => 'El cliente no tiene un correo válido.'], 422);
+                return;
+            }
+
+            try {
+                FacturaCorreo::enviar($factura);
+            } catch (Throwable $error) {
+                error_log('Error enviando factura: ' . $error->getMessage());
+                Response::json(['mensaje' => 'No se pudo enviar la factura.'], 502);
+                return;
+            }
+
+            Response::json(['mensaje' => 'Factura enviada al correo del cliente.']);
+            return;
+        }
 
         $esFactura =
             count($segmentos) >= 1 &&
@@ -460,6 +685,42 @@ class RoutesController
 
             if ($usuario === null) {
                 Response::json(['mensaje' => 'Inicia sesión para acceder a facturas.'], 401);
+                return;
+            }
+
+            if ($usuario['rol'] === 'Cliente') {
+                $esListado = $esConsultaFactura && count($segmentos) === 1;
+                $esDetalle = $esConsultaFactura
+                    && count($segmentos) === 2
+                    && ctype_digit($segmentos[1])
+                    && (int) $segmentos[1] > 0;
+
+                if (!$esListado && !$esDetalle) {
+                    Response::json(['mensaje' => 'Solo puedes consultar tus documentos.'], 403);
+                    return;
+                }
+
+                $modelo = new FacturaModel();
+                $clienteId = (int) $usuario['id'];
+
+                if ($esListado) {
+                    Response::json(['facturas' => $modelo->listarPorCliente($clienteId)]);
+                    return;
+                }
+
+                $factura = $modelo->obtenerPorId((int) $segmentos[1], $clienteId, true);
+
+                if ($factura === null) {
+                    Response::json(['mensaje' => 'Documento no encontrado.'], 404);
+                    return;
+                }
+
+                if (($_GET['formato'] ?? null) === 'pdf') {
+                    FacturaPdf::descargar($factura);
+                    return;
+                }
+
+                Response::json(['factura' => $factura]);
                 return;
             }
 

@@ -1,155 +1,154 @@
-/* eslint-disable no-unused-vars */
-import React from 'react';
-import { useEffect, useState } from 'react';
-import FormControl from '@mui/material/FormControl';
-import Grid from '@mui/material/Grid2';
-import Typography from '@mui/material/Typography';
-import { useForm, Controller } from 'react-hook-form';
-import TextField from '@mui/material/TextField';
-import Button from '@mui/material/Button';
-import * as yup from 'yup';
-import { useNavigate } from 'react-router-dom';
-import toast from 'react-hot-toast';
-import UserService from '../../services/UserService';
-import { yupResolver } from '@hookform/resolvers/yup';
+import { useState, useContext } from "react";
+import { Link } from "react-router-dom";
+import {
+  Alert,
+  Button,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import {
+  registrarCliente,
+  registrarEncargado,
+} from "../../services/AuthService";
+import { SesionContext } from "../../context/SesionContext";
+
+const campos = [
+  { name: "nombre", label: "Nombre completo", autoComplete: "name", max: 150 },
+  {
+    name: "telefono",
+    label: "Teléfono",
+    type: "tel",
+    autoComplete: "tel",
+    max: 25,
+  },
+  {
+    name: "correo",
+    label: "Correo electrónico",
+    type: "email",
+    autoComplete: "email",
+    max: 254,
+  },
+  {
+    name: "direccion_exacta",
+    label: "Dirección exacta",
+    autoComplete: "street-address",
+  },
+  {
+    name: "fecha_nacimiento",
+    label: "Fecha de nacimiento",
+    type: "date",
+    autoComplete: "bday",
+  },
+  {
+    name: "contrasena",
+    label: "Contraseña",
+    type: "password",
+    autoComplete: "new-password",
+  },
+];
 
 export function Signup() {
-  const navigate = useNavigate();
-  // Esquema de validación
-  const loginSchema = yup.object({
-    name: yup.string().required('El nombre es requerido'),
-    email: yup
-      .string()
-      .required('El email es requerido')
-      .email('Formato email'),
-    password: yup.string().required('El password es requerido'),
-    rol_id: yup.number().required('El rol es requerido'),
-  });
-  const {
-    control,
-    handleSubmit,
-    setValue,
-    formState: { errors },
-  } = useForm({
-    // Valores iniciales
-    defaultValues: {
-      name: '',
-      email: '',
-      password: '',
-      rol_id: 2,
-    },
-    // Asignación de validaciones
-    resolver: yupResolver(loginSchema),
-  });
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState("");
+  const [creada, setCreada] = useState(false);
+  const { usuarioSesion, consultandoSesion } = useContext(SesionContext);
+  const esAltaEncargado = usuarioSesion?.rol === "Administrador";
 
-  const [error, setError] = useState(null);
-  const notify = () =>
-    toast.success('Usuario registrado', {
-      duration: 4000,
-      position: 'top-center',
-    });
-  // Accion submit
-  const onSubmit = (DataForm) => {
+  async function registrar(evento) {
+    evento.preventDefault();
+    if (guardando) return;
+
+    const datos = Object.fromEntries(new FormData(evento.currentTarget));
+    setError("");
+    setGuardando(true);
+
     try {
-      console.log(DataForm);
-      //Registrar usuario
-      //Asignar por defector rol
-      setValue('rol_id', 2);
-      UserService.createUser(DataForm)
-        .then((response) => {
-          console.log(response);
-          notify();
-          return navigate('/user/login/');
-        })
-        .catch((error) => {
-          if (error instanceof SyntaxError) {
-            console.log(error);
-            setError(error);
-            throw new Error('Respuesta no válida del servidor');
-          }
-        });
-    } catch (e) {
-      // handle your error
+      if (esAltaEncargado) {
+        await registrarEncargado(datos);
+      } else {
+        await registrarCliente(datos);
+      }
+      setCreada(true);
+    } catch (fallo) {
+      setError(fallo.response?.data?.mensaje ?? "No se pudo crear la cuenta.");
+    } finally {
+      setGuardando(false);
     }
-  };
+  }
 
-  // Si ocurre error al realizar el submit
-  const onError = (errors, e) => console.log(errors, e);
+  if (consultandoSesion) {
+    return <Typography role="status">Consultando sesión…</Typography>;
+  }
 
-  if (error) return <p>Error: {error.message}</p>;
+  if (usuarioSesion && !esAltaEncargado) {
+    return <Alert severity="info">Ya tienes una sesión activa.</Alert>;
+  }
+
   return (
-    <>
-      <form onSubmit={handleSubmit(onSubmit, onError)} noValidate>
-        <Grid container spacing={1}>
-          <Grid size={12} sm={12}>
-            <Typography variant="h5" gutterBottom>
-              Registrar Usuario
-            </Typography>
-          </Grid>
-          <Grid size={12} sm={12}>
-            <FormControl variant="standard" fullWidth sx={{ m: 1 }}>
-              <Controller
-                name="name"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    id="name"
-                    label="Nombre"
-                    error={Boolean(errors.name)}
-                    helperText={errors.name ? errors.name.message : ' '}
-                  />
-                )}
-              />
-            </FormControl>
-          </Grid>
-          <Grid size={12} sm={6}>
-            <FormControl variant="standard" fullWidth sx={{ m: 1 }}>
-              <Controller
-                name="email"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    id="email"
-                    label="Email"
-                    error={Boolean(errors.email)}
-                    helperText={errors.email ? errors.email.message : ' '}
-                  />
-                )}
-              />
-            </FormControl>
-          </Grid>
-          <Grid size={12} sm={6}>
-            <FormControl variant="standard" fullWidth sx={{ m: 1 }}>
-              <Controller
-                name="password"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    id="password"
-                    label="Password"
-                    type="password"
-                    error={Boolean(errors.password)}
-                    helperText={errors.password ? errors.password.message : ' '}
-                  />
-                )}
-              />
-            </FormControl>
-          </Grid>
-          <Grid size={12} sm={12}>
-            <Button
-              type="submit"
-              variant="contained"
-              color="secondary"
-              sx={{ m: 1 }}
-            >
-              Login
-            </Button>
-          </Grid>
-        </Grid>
-      </form>
-    </>
+    <Paper variant="outlined" sx={{ maxWidth: 520, mx: "auto", my: 3, p: 3 }}>
+      <Typography variant="h4" component="h1" sx={{ mb: 2 }}>
+        {esAltaEncargado
+          ? "Crear cuenta de encargado"
+          : "Crear cuenta de cliente"}
+      </Typography>
+
+      {creada ? (
+        <Stack spacing={2}>
+          <Alert severity="success">
+            {esAltaEncargado
+              ? "Encargado creado. Puedes asignarle una sede desde Sucursales."
+              : "Cuenta creada. Ya puedes iniciar sesión."}
+          </Alert>
+          <Button
+            component={Link}
+            to={esAltaEncargado ? "/usuarios" : "/user/login"}
+            variant="contained"
+            sx={{ alignSelf: "flex-end" }}
+          >
+            {esAltaEncargado ? "Volver a usuarios" : "Iniciar sesión"}
+          </Button>
+        </Stack>
+      ) : (
+        <Stack component="form" spacing={2} onSubmit={registrar}>
+          {error && <Alert severity="error">{error}</Alert>}
+
+          {campos.map((campo) => (
+            <TextField
+              key={campo.name}
+              name={campo.name}
+              label={campo.label}
+              type={campo.type ?? "text"}
+              autoComplete={campo.autoComplete}
+              required
+              disabled={guardando}
+              helperText={
+                campo.name === "contrasena"
+                  ? "Usa al menos 8 caracteres."
+                  : undefined
+              }
+              slotProps={{
+                inputLabel:
+                  campo.type === "date" ? { shrink: true } : undefined,
+                htmlInput: {
+                  maxLength: campo.max,
+                  minLength: campo.name === "contrasena" ? 8 : undefined,
+                },
+              }}
+            />
+          ))}
+
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={guardando}
+            sx={{ alignSelf: "flex-end" }}
+          >
+            {guardando ? "Creando cuenta…" : "Crear cuenta"}
+          </Button>
+        </Stack>
+      )}
+    </Paper>
   );
 }
